@@ -230,28 +230,28 @@ func _apply_hud_layout() -> void:
 	_objective_wrap.anchor_right = 0.5
 	_objective_wrap.anchor_top = 1.0
 	_objective_wrap.anchor_bottom = 1.0
-	_objective_wrap.offset_left = -360.0
-	_objective_wrap.offset_right = 360.0
-	_objective_wrap.offset_top = -240.0
-	_objective_wrap.offset_bottom = -178.0
+	_objective_wrap.offset_left = -400.0
+	_objective_wrap.offset_right = 400.0
+	_objective_wrap.offset_top = -128.0
+	_objective_wrap.offset_bottom = -36.0
 
 	_radio_root.anchor_left = 0.5
 	_radio_root.anchor_right = 0.5
 	_radio_root.anchor_top = 1.0
 	_radio_root.anchor_bottom = 1.0
-	_radio_root.offset_left = -430.0
-	_radio_root.offset_right = 430.0
-	_radio_root.offset_top = -300.0
-	_radio_root.offset_bottom = -184.0
+	_radio_root.offset_left = -460.0
+	_radio_root.offset_right = 460.0
+	_radio_root.offset_top = -200.0
+	_radio_root.offset_bottom = -28.0
 
 	_notice_layer.anchor_left = 0.5
 	_notice_layer.anchor_right = 0.5
 	_notice_layer.anchor_top = 1.0
 	_notice_layer.anchor_bottom = 1.0
-	_notice_layer.offset_left = -480.0
-	_notice_layer.offset_right = 480.0
-	_notice_layer.offset_top = -340.0
-	_notice_layer.offset_bottom = -190.0
+	_notice_layer.offset_left = -500.0
+	_notice_layer.offset_right = 500.0
+	_notice_layer.offset_top = -160.0
+	_notice_layer.offset_bottom = -28.0
 
 func _apply_retro_font() -> void:
 	var font := SystemFont.new()
