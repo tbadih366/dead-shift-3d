@@ -11,6 +11,7 @@ class_name DialoguePanel
 @onready var _notice_layer: Control = $SafeRoot/NoticeLayer
 @onready var _notice: Label = $SafeRoot/NoticeLayer/Notice
 @onready var _caption_root: Control = $SafeRoot/BottomStack/CaptionBlock
+@onready var _caption_border: Panel = $SafeRoot/BottomStack/CaptionBlock/Border
 @onready var _caption_name: Label = $SafeRoot/BottomStack/CaptionBlock/Frame/TextStack/Nameplate
 @onready var _caption_body: Label = $SafeRoot/BottomStack/CaptionBlock/Frame/TextStack/Body
 @onready var _radio_root: Control = $SafeRoot/RadioBlock
@@ -32,7 +33,9 @@ var _hud_enabled := false
 
 func _ready() -> void:
 	_apply_hud_layout()
+	_apply_caption_border_style()
 	_apply_retro_font()
+	_enforce_text_bounds()
 	_caption_root.visible = false
 	_radio_root.visible = false
 	_notice.visible = false
@@ -94,6 +97,13 @@ func fade_from_black(duration := 1.0) -> void:
 	await tween.finished
 	_fade.visible = false
 
+func fade_to_black(duration := 1.0) -> void:
+	_fade.visible = true
+	_fade.modulate = Color(1, 1, 1, 0)
+	var tween := create_tween()
+	tween.tween_property(_fade, "modulate", Color(1, 1, 1, 1), duration)
+	await tween.finished
+
 func set_tape_profile(profile: String) -> void:
 	var mat := _post_fx.material as ShaderMaterial
 	if mat == null:
@@ -102,30 +112,65 @@ func set_tape_profile(profile: String) -> void:
 	match profile:
 		"intro":
 			mat.set_shader_parameter("scanline_strength", 0.045)
-			mat.set_shader_parameter("noise_strength", 0.023)
-			mat.set_shader_parameter("warp_strength", 0.00035)
-			mat.set_shader_parameter("bleed_strength", 0.0028)
+			mat.set_shader_parameter("noise_strength", 0.016)
+			mat.set_shader_parameter("warp_strength", 0.00002)
+			mat.set_shader_parameter("bleed_strength", 0.0002)
 			mat.set_shader_parameter("vignette_strength", 0.17)
-			mat.set_shader_parameter("jitter_strength", 0.0009)
+			mat.set_shader_parameter("jitter_strength", 0.00005)
+			mat.set_shader_parameter("blackout_mix", 0.0)
 		"mild":
 			mat.set_shader_parameter("scanline_strength", 0.032)
-			mat.set_shader_parameter("noise_strength", 0.014)
-			mat.set_shader_parameter("warp_strength", 0.0001)
-			mat.set_shader_parameter("bleed_strength", 0.0017)
+			mat.set_shader_parameter("noise_strength", 0.01)
+			mat.set_shader_parameter("warp_strength", 0.0)
+			mat.set_shader_parameter("bleed_strength", 0.0)
 			mat.set_shader_parameter("vignette_strength", 0.12)
-			mat.set_shader_parameter("jitter_strength", 0.00035)
+			mat.set_shader_parameter("jitter_strength", 0.0)
+			mat.set_shader_parameter("blackout_mix", 0.0)
 		"spike":
 			mat.set_shader_parameter("scanline_strength", 0.055)
-			mat.set_shader_parameter("noise_strength", 0.028)
-			mat.set_shader_parameter("warp_strength", 0.0007)
-			mat.set_shader_parameter("bleed_strength", 0.0034)
+			mat.set_shader_parameter("noise_strength", 0.02)
+			mat.set_shader_parameter("warp_strength", 0.00015)
+			mat.set_shader_parameter("bleed_strength", 0.00055)
 			mat.set_shader_parameter("vignette_strength", 0.28)
-			mat.set_shader_parameter("jitter_strength", 0.0011)
+			mat.set_shader_parameter("jitter_strength", 0.00015)
+			mat.set_shader_parameter("blackout_mix", 0.0)
 
 func glitch_burst(duration := 0.35) -> void:
 	set_tape_profile("spike")
 	await get_tree().create_timer(duration).timeout
 	set_tape_profile("mild")
+
+func set_horror_post(active: bool) -> void:
+	var mat := _post_fx.material as ShaderMaterial
+	if mat == null:
+		return
+	_post_fx.visible = true
+	if active:
+		mat.set_shader_parameter("blackout_mix", 0.82)
+		mat.set_shader_parameter("vignette_strength", 0.72)
+		mat.set_shader_parameter("noise_strength", 0.048)
+		mat.set_shader_parameter("scanline_strength", 0.078)
+		mat.set_shader_parameter("jitter_strength", 0.00035)
+		mat.set_shader_parameter("warp_strength", 0.00012)
+		mat.set_shader_parameter("bleed_strength", 0.00045)
+	else:
+		mat.set_shader_parameter("blackout_mix", 0.0)
+
+func play_blackout_sting() -> void:
+	if _playback == null:
+		return
+	_push_tone(55.0, 0.22, 0.16)
+	_push_tone(38.0, 0.18, 0.14)
+	_push_tone(92.0, 0.08, 0.1)
+
+func play_blackout_tick() -> void:
+	if _playback == null:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	_push_tone(70.0 + rng.randf_range(0.0, 40.0), 0.06 + rng.randf_range(0.0, 0.05), 0.11 + rng.randf_range(0.0, 0.06))
+	if rng.randf() < 0.45:
+		_push_tone(180.0 + rng.randf_range(0.0, 220.0), 0.02, 0.05)
 
 func present_sequence(lines: Array, blocking := true) -> void:
 	await _wait_for_ui_idle()
@@ -170,6 +215,34 @@ func play_break_in_hit() -> void:
 	_push_tone(92.0, 0.12, 0.16)
 	_push_tone(68.0, 0.09, 0.18)
 	_push_tone(124.0, 0.08, 0.12)
+
+func play_glass_shatter() -> void:
+	if _playback == null:
+		return
+	_push_tone(1880.0, 0.03, 0.08)
+	_push_tone(1320.0, 0.03, 0.08)
+	_push_tone(920.0, 0.04, 0.07)
+	_push_tone(260.0, 0.07, 0.14)
+
+func play_power_cut() -> void:
+	if _playback == null:
+		return
+	_push_tone(120.0, 0.18, 0.14)
+	_push_tone(76.0, 0.16, 0.12)
+
+func play_footsteps() -> void:
+	if _playback == null:
+		return
+	for _i in range(4):
+		_push_tone(95.0, 0.045, 0.11)
+		_push_tone(62.0, 0.03, 0.09)
+
+func play_cough() -> void:
+	if _playback == null:
+		return
+	_push_tone(210.0, 0.06, 0.13)
+	_push_tone(120.0, 0.1, 0.18)
+	_push_tone(85.0, 0.08, 0.14)
 
 func _input(event: InputEvent) -> void:
 	var pressed := false
@@ -232,8 +305,13 @@ func _apply_hud_layout() -> void:
 	_objective_wrap.anchor_bottom = 1.0
 	_objective_wrap.offset_left = -400.0
 	_objective_wrap.offset_right = 400.0
-	_objective_wrap.offset_top = -128.0
-	_objective_wrap.offset_bottom = -36.0
+	_objective_wrap.offset_top = -140.0
+	_objective_wrap.offset_bottom = -44.0
+
+	_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_objective.custom_minimum_size.x = 720
+	_status.custom_minimum_size.x = 720
 
 	_radio_root.anchor_left = 0.5
 	_radio_root.anchor_right = 0.5
@@ -241,8 +319,8 @@ func _apply_hud_layout() -> void:
 	_radio_root.anchor_bottom = 1.0
 	_radio_root.offset_left = -460.0
 	_radio_root.offset_right = 460.0
-	_radio_root.offset_top = -200.0
-	_radio_root.offset_bottom = -28.0
+	_radio_root.offset_top = -250.0
+	_radio_root.offset_bottom = -40.0
 
 	_notice_layer.anchor_left = 0.5
 	_notice_layer.anchor_right = 0.5
@@ -250,8 +328,57 @@ func _apply_hud_layout() -> void:
 	_notice_layer.anchor_bottom = 1.0
 	_notice_layer.offset_left = -500.0
 	_notice_layer.offset_right = 500.0
-	_notice_layer.offset_top = -160.0
-	_notice_layer.offset_bottom = -28.0
+	_notice_layer.offset_top = -188.0
+	_notice_layer.offset_bottom = -42.0
+
+func _apply_caption_border_style() -> void:
+	if _caption_border == null:
+		return
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.01, 0.01, 0.3)
+	sb.border_width_left = 2
+	sb.border_width_top = 4
+	sb.border_width_right = 2
+	sb.border_width_bottom = 4
+	sb.border_color = Color(0.95, 0.22, 0.18, 0.9)
+	sb.corner_radius_top_left = 10
+	sb.corner_radius_top_right = 10
+	sb.corner_radius_bottom_left = 10
+	sb.corner_radius_bottom_right = 10
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
+	sb.shadow_size = 8
+	sb.expand_margin_left = 2
+	sb.expand_margin_top = 2
+	sb.expand_margin_right = 2
+	sb.expand_margin_bottom = 2
+	_caption_border.add_theme_stylebox_override("panel", sb)
+
+func _enforce_text_bounds() -> void:
+	# Keep all text inside boxes across resolutions.
+	_caption_root.clip_contents = true
+	_radio_root.clip_contents = true
+	_notice_layer.clip_contents = true
+	_objective_wrap.clip_contents = true
+
+	_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caption_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_radio_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	_objective.clip_text = true
+	_status.clip_text = true
+	_prompt.clip_text = true
+	_notice.clip_text = true
+	_caption_name.clip_text = true
+	_caption_body.clip_text = true
+	_radio_name.clip_text = true
+	_radio_body.clip_text = true
+
+	# Slightly reduce oversized text to prevent panel overflow.
+	_caption_body.add_theme_font_size_override("font_size", 30)
+	_radio_body.add_theme_font_size_override("font_size", 22)
+	_prompt.add_theme_font_size_override("font_size", 22)
 
 func _apply_retro_font() -> void:
 	var font := SystemFont.new()
@@ -263,15 +390,16 @@ func _apply_retro_font() -> void:
 
 func _update_hud_visibility() -> void:
 	var has_text := (not _objective.text.is_empty()) or (not _status.text.is_empty())
-	_objective_wrap.visible = _hud_enabled and has_text and (not _presenting_notice) and (not _presenting_sequence)
+	# Keep objective/status visible during dialogue so players never lose track of goals.
+	_objective_wrap.visible = _hud_enabled and has_text and (not _presenting_notice)
 
 func _animate_in(root: Control) -> void:
 	root.modulate = Color(1, 1, 1, 0)
 	var base_y := root.position.y
-	root.position.y = base_y + 8.0
+	root.position.y = base_y + 12.0
 	var tween := create_tween()
-	tween.tween_property(root, "modulate", Color.WHITE, 0.18)
-	tween.parallel().tween_property(root, "position:y", base_y, 0.18)
+	tween.tween_property(root, "modulate", Color.WHITE, 0.2)
+	tween.parallel().tween_property(root, "position:y", base_y, 0.2)
 	await tween.finished
 
 func _apply_label_style(label: Label, effect: String, center := false) -> void:
@@ -289,13 +417,13 @@ func _apply_label_style(label: Label, effect: String, center := false) -> void:
 func _type_delay(effect: String) -> float:
 	match effect:
 		"corrupt":
-			return 0.028
+			return 0.018
 		"memory":
-			return 0.024
+			return 0.016
 		"tense":
-			return 0.022
+			return 0.015
 		_:
-			return 0.021
+			return 0.014
 
 func _emit_bleep(profile: String) -> void:
 	if _playback == null:

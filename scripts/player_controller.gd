@@ -15,6 +15,10 @@ const BOB_AMP := 0.02
 @onready var _head: Node3D = $Head
 @onready var _camera: Camera3D = $Head/Camera3D
 @onready var _view_model: Node3D = $Head/Camera3D/ViewModel
+@onready var _forearm_mesh: MeshInstance3D = $Head/Camera3D/ViewModel/Forearm
+@onready var _hand_mesh: MeshInstance3D = $Head/Camera3D/ViewModel/Hand
+@onready var _bandage_mesh: MeshInstance3D = $Head/Camera3D/ViewModel/Bandage
+@onready var _blood_mesh: MeshInstance3D = $Head/Camera3D/ViewModel/Blood
 
 var _can_move := false
 var _can_look := true
@@ -23,11 +27,34 @@ var _bob_time := 0.0
 var _head_origin := Vector3.ZERO
 var _view_model_origin := Vector3.ZERO
 var _view_model_rotation_origin := Vector3.ZERO
+var _blood_time := 0.0
+var _using_imported_hands := false
+var _imported_hands_root: Node3D
+var _bandage_visible_state := true
+const IMPORTED_HANDS_CANDIDATES := [
+	"res://assets/models/characters/rook_hands.glb",
+	"res://assets/models/characters/rook_hands.gltf",
+	"res://assets/models/characters/rook_hands.tscn",
+	"res://assets/models/rook_hands.glb",
+	"res://assets/models/rook_hands.gltf",
+	"res://assets/models/rook_hands.tscn",
+	"res://assets/models/hands.glb",
+	"res://assets/models/hands.gltf",
+	"res://assets/models/hands.tscn",
+	"res://assets/models/characters/rook_hands.obj",
+	"res://assets/models/rook_hands.obj",
+	"res://assets/models/hands.obj",
+]
 
 func _ready() -> void:
 	_head_origin = _head.position
 	_view_model_origin = _view_model.position
 	_view_model_rotation_origin = _view_model.rotation
+	_using_imported_hands = _try_use_imported_hands()
+	if not _using_imported_hands:
+		_setup_bite_mark_material()
+	else:
+		_update_imported_hand_state()
 	capture_mouse()
 
 func capture_mouse() -> void:
@@ -47,6 +74,22 @@ func set_can_look(value: bool) -> void:
 
 func show_injured_hand(value: bool) -> void:
 	_view_model.visible = value
+	if _using_imported_hands:
+		if _imported_hands_root != null:
+			_imported_hands_root.visible = value
+		return
+	if _blood_mesh != null:
+		_blood_mesh.visible = value
+	if _bandage_mesh != null:
+		_bandage_mesh.visible = value
+
+func set_bandage_visible(value: bool) -> void:
+	_bandage_visible_state = value
+	if _using_imported_hands:
+		_update_imported_hand_state()
+		return
+	if _bandage_mesh != null:
+		_bandage_mesh.visible = value
 
 func set_view_model_pose(pos_offset: Vector3, rot_offset: Vector3) -> void:
 	_view_model.position = _view_model_origin + pos_offset
@@ -67,6 +110,9 @@ func set_camera_roll(roll: float) -> void:
 
 func get_view_camera() -> Camera3D:
 	return _camera
+
+func get_current_pitch() -> float:
+	return _look_pitch
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _can_look:
@@ -133,6 +179,23 @@ func _update_head_bob(delta: float) -> void:
 func _update_view_model(delta: float) -> void:
 	if not _view_model.visible:
 		return
+	if _using_imported_hands:
+		var planar_speed_imported := Vector2(velocity.x, velocity.z).length()
+		if _can_move and planar_speed_imported > 0.08:
+			var sway_imported := sin(_bob_time) * 0.006
+			var lift_imported := cos(_bob_time * 0.5) * 0.004
+			_view_model.position = _view_model.position.lerp(_view_model_origin + Vector3(sway_imported, lift_imported, 0.0), minf(1.0, delta * 8.0))
+		else:
+			_view_model.position = _view_model.position.lerp(_view_model_origin, minf(1.0, delta * 8.0))
+		return
+	_blood_time += delta
+	if _blood_mesh != null:
+		var blood_mat := _blood_mesh.get_active_material(0)
+		if blood_mat is StandardMaterial3D:
+			var smat := blood_mat as StandardMaterial3D
+			smat.emission_energy_multiplier = 0.35 + 0.12 * (sin(_blood_time * 3.8) * 0.5 + 0.5)
+		# Keep the wound readable but stable: no dripping particles.
+		_blood_mesh.scale = Vector3(1.0, 1.0, 1.0)
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
 	if _can_move and planar_speed > 0.08:
 		var sway := sin(_bob_time) * 0.006
@@ -140,3 +203,127 @@ func _update_view_model(delta: float) -> void:
 		_view_model.position = _view_model.position.lerp(_view_model_origin + Vector3(sway, lift, 0.0), minf(1.0, delta * 8.0))
 	else:
 		_view_model.position = _view_model.position.lerp(_view_model_origin, minf(1.0, delta * 8.0))
+
+func _setup_bite_mark_material() -> void:
+	if _blood_mesh == null:
+		return
+	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	# Two crescent arcs and puncture dots to read as a bite mark.
+	for y in range(128):
+		for x in range(128):
+			var dx := float(x - 64)
+			var dy := float(y - 64)
+			var d1 := absf(sqrt((dx + 12.0) * (dx + 12.0) + (dy + 4.0) * (dy + 4.0)) - 22.0)
+			var d2 := absf(sqrt((dx - 12.0) * (dx - 12.0) + (dy - 4.0) * (dy - 4.0)) - 22.0)
+			var punct_a := sqrt((dx + 19.0) * (dx + 19.0) + (dy + 2.0) * (dy + 2.0))
+			var punct_b := sqrt((dx - 19.0) * (dx - 19.0) + (dy - 2.0) * (dy - 2.0))
+			var a := 0.0
+			if d1 < 2.2 or d2 < 2.2:
+				a = 0.75
+			if punct_a < 3.6 or punct_b < 3.6:
+				a = 0.95
+			if a > 0.0:
+				img.set_pixel(x, y, Color(0.68, 0.04, 0.04, minf(1.0, a + 0.16)))
+	var tex := ImageTexture.create_from_image(img)
+	var mat := _blood_mesh.get_active_material(0)
+	if mat is StandardMaterial3D:
+		var smat := mat as StandardMaterial3D
+		smat.albedo_texture = tex
+		smat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smat.emission_enabled = true
+		smat.emission = Color(0.45, 0.02, 0.02)
+		smat.emission_energy_multiplier = 0.42
+		_blood_mesh.scale = Vector3(1.14, 1.14, 1.14)
+
+func _try_use_imported_hands() -> bool:
+	var found_any := false
+	var candidates := IMPORTED_HANDS_CANDIDATES.duplicate()
+	candidates.append_array(_discover_model_candidates(["hand", "hands", "arm", "glove", "forearm"]))
+	for path in candidates:
+		if not ResourceLoader.exists(path):
+			continue
+		found_any = true
+		var scene_res := load(path)
+		if scene_res is Mesh:
+			_hide_default_hand_parts()
+			var mi := MeshInstance3D.new()
+			mi.name = "ImportedHandsMesh"
+			mi.mesh = scene_res as Mesh
+			mi.position = Vector3.ZERO
+			mi.rotation = Vector3.ZERO
+			mi.scale = Vector3.ONE
+			_view_model.add_child(mi)
+			_imported_hands_root = mi
+			push_warning("Hands imported from mesh: %s" % path)
+			return true
+		if scene_res is PackedScene:
+			_hide_default_hand_parts()
+			var imported := (scene_res as PackedScene).instantiate()
+			if imported is Node3D:
+				imported.name = "ImportedHands"
+				_view_model.add_child(imported)
+				var imported_node := imported as Node3D
+				imported_node.position = Vector3.ZERO
+				imported_node.rotation = Vector3.ZERO
+				imported_node.scale = Vector3.ONE
+				_imported_hands_root = imported_node
+				push_warning("Hands imported from scene: %s" % path)
+				return true
+	if not found_any:
+		push_warning("No hand asset found. Drop a model at: %s" % ", ".join(IMPORTED_HANDS_CANDIDATES))
+	return false
+
+func _update_imported_hand_state() -> void:
+	if _imported_hands_root == null:
+		return
+	var bite := _imported_hands_root.get_node_or_null("BiteMark") as Node3D
+	var bandage := _imported_hands_root.get_node_or_null("Bandage") as Node3D
+	if bite != null:
+		bite.visible = not _bandage_visible_state
+	if bandage != null:
+		bandage.visible = _bandage_visible_state
+
+func _discover_model_candidates(keywords: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	var roots := ["res://assets/models"]
+	for root in roots:
+		_walk_model_paths(root, keywords, out)
+	return out
+
+func _walk_model_paths(root: String, keywords: Array[String], out: Array[String]) -> void:
+	var dir := DirAccess.open(root)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	while true:
+		var name := dir.get_next()
+		if name.is_empty():
+			break
+		if name.begins_with("."):
+			continue
+		var full := root.path_join(name)
+		if dir.current_is_dir():
+			_walk_model_paths(full, keywords, out)
+			continue
+		var lower := name.to_lower()
+		var ext_ok := lower.ends_with(".glb") or lower.ends_with(".gltf") or lower.ends_with(".tscn") or lower.ends_with(".obj")
+		if not ext_ok:
+			continue
+		for kw in keywords:
+			if lower.find(kw) != -1:
+				out.append(full)
+				break
+	dir.list_dir_end()
+
+func _hide_default_hand_parts() -> void:
+	if _forearm_mesh != null:
+		_forearm_mesh.visible = false
+	if _hand_mesh != null:
+		_hand_mesh.visible = false
+	if _blood_mesh != null:
+		_blood_mesh.visible = false
+	if _bandage_mesh != null:
+		_bandage_mesh.visible = false
+

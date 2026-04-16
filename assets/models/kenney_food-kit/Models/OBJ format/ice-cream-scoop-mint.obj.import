@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bqp3ut5e6f21u"
+path="res://.godot/imported/ice-cream-scoop-mint.obj-483ab64cff9f1f6136be01d460ea2854.mesh"
+
+[deps]
+
+files=["res://.godot/imported/ice-cream-scoop-mint.obj-483ab64cff9f1f6136be01d460ea2854.mesh"]
+
+source_file="res://assets/models/kenney_food-kit/Models/OBJ format/ice-cream-scoop-mint.obj"
+dest_files=["res://.godot/imported/ice-cream-scoop-mint.obj-483ab64cff9f1f6136be01d460ea2854.mesh", "res://.godot/imported/ice-cream-scoop-mint.obj-483ab64cff9f1f6136be01d460ea2854.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

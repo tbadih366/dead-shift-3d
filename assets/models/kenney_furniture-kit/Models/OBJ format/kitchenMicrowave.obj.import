@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bnbof0kcj3cje"
+path="res://.godot/imported/kitchenMicrowave.obj-7ca56c865c611dc9925659b191254c31.mesh"
+
+[deps]
+
+files=["res://.godot/imported/kitchenMicrowave.obj-7ca56c865c611dc9925659b191254c31.mesh"]
+
+source_file="res://assets/models/kenney_furniture-kit/Models/OBJ format/kitchenMicrowave.obj"
+dest_files=["res://.godot/imported/kitchenMicrowave.obj-7ca56c865c611dc9925659b191254c31.mesh", "res://.godot/imported/kitchenMicrowave.obj-7ca56c865c611dc9925659b191254c31.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

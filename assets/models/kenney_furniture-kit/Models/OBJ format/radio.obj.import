@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://6a04vrfypwr4"
+path="res://.godot/imported/radio.obj-fb3c4d8f564bdacb48745ac4e683b5ed.mesh"
+
+[deps]
+
+files=["res://.godot/imported/radio.obj-fb3c4d8f564bdacb48745ac4e683b5ed.mesh"]
+
+source_file="res://assets/models/kenney_furniture-kit/Models/OBJ format/radio.obj"
+dest_files=["res://.godot/imported/radio.obj-fb3c4d8f564bdacb48745ac4e683b5ed.mesh", "res://.godot/imported/radio.obj-fb3c4d8f564bdacb48745ac4e683b5ed.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

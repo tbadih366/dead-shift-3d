@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bugyiq82f8se2"
+path="res://.godot/imported/kart-oodi.obj-39d88c71f03fd81d0976f2fa3e0b7ab6.mesh"
+
+[deps]
+
+files=["res://.godot/imported/kart-oodi.obj-39d88c71f03fd81d0976f2fa3e0b7ab6.mesh"]
+
+source_file="res://assets/models/kenney_car-kit/Models/OBJ format/kart-oodi.obj"
+dest_files=["res://.godot/imported/kart-oodi.obj-39d88c71f03fd81d0976f2fa3e0b7ab6.mesh", "res://.godot/imported/kart-oodi.obj-39d88c71f03fd81d0976f2fa3e0b7ab6.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

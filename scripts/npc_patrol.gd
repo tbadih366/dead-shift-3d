@@ -5,29 +5,172 @@ signal arrived
 
 @export var move_speed := 1.85
 
-@onready var _mesh: MeshInstance3D = $Mesh
+@onready var _mesh: MeshInstance3D = $VisualRoot/Mesh
 
 var _target_position := Vector3.ZERO
 var _active := false
 var _stuck_timer := 0.0
 var _last_flat_position := Vector2.ZERO
+var _using_imported_model := false
 const GRAVITY := 16.0
+const IMPORTED_NORA_CANDIDATES := [
+	"res://assets/models/characters/nora.glb",
+	"res://assets/models/characters/nora.gltf",
+	"res://assets/models/characters/nora.tscn",
+	"res://assets/models/characters/nora.obj",
+	"res://assets/models/nora.glb",
+	"res://assets/models/nora.gltf",
+	"res://assets/models/nora.tscn",
+	"res://assets/models/nora.obj",
+	"res://assets/models/character_female.glb",
+	"res://assets/models/character_female.gltf",
+	"res://assets/models/character_female.tscn",
+	"res://assets/models/character_female.obj",
+]
 
 func _ready() -> void:
 	_target_position = global_position
 	_last_flat_position = Vector2(global_position.x, global_position.z)
+	_using_imported_model = _try_use_imported_nora_model()
+	if not _using_imported_model:
+		_build_style_details()
 
 func set_palette(body: Color, head: Color) -> void:
+	if _using_imported_model:
+		return
 	var body_mat := StandardMaterial3D.new()
 	body_mat.albedo_color = body
 	body_mat.roughness = 0.82
 	_mesh.set_surface_override_material(0, body_mat)
-	if has_node("Head"):
-		var head_mesh: MeshInstance3D = $Head
+	if has_node("VisualRoot/Head"):
+		var head_mesh: MeshInstance3D = $VisualRoot/Head
 		var head_mat := StandardMaterial3D.new()
 		head_mat.albedo_color = head
 		head_mat.roughness = 0.74
 		head_mesh.set_surface_override_material(0, head_mat)
+		var hood := get_node_or_null("VisualRoot/Hood") as MeshInstance3D
+		if hood != null:
+			var hood_mat := StandardMaterial3D.new()
+			hood_mat.albedo_color = body.darkened(0.15)
+			hood_mat.roughness = 0.88
+			hood_mat.metallic = 0.05
+			hood.set_surface_override_material(0, hood_mat)
+
+func _try_use_imported_nora_model() -> bool:
+	var root := $VisualRoot as Node3D
+	var found_any := false
+	var candidates := IMPORTED_NORA_CANDIDATES.duplicate()
+	candidates.append_array(_discover_model_candidates(["nora", "woman", "female", "girl", "character", "human", "npc"]))
+	for path in candidates:
+		if not ResourceLoader.exists(path):
+			continue
+		found_any = true
+		var scene_res := load(path)
+		if scene_res is Mesh:
+			for child in root.get_children():
+				if child is Node3D:
+					child.visible = false
+			var imported_mesh := MeshInstance3D.new()
+			imported_mesh.name = "ImportedNoraMesh"
+			imported_mesh.mesh = scene_res as Mesh
+			imported_mesh.scale = Vector3.ONE * 1.05
+			root.add_child(imported_mesh)
+			push_warning("Nora imported from mesh: %s" % path)
+			return true
+		if scene_res is PackedScene:
+			for child in root.get_children():
+				if child is Node3D:
+					child.visible = false
+			var imported := (scene_res as PackedScene).instantiate()
+			if imported is Node3D:
+				imported.name = "ImportedNora"
+				root.add_child(imported)
+				var imported_node := imported as Node3D
+				imported_node.position = Vector3(0.0, 0.0, 0.0)
+				imported_node.rotation = Vector3.ZERO
+				imported_node.scale = Vector3.ONE * 1.05
+				push_warning("Nora imported from scene: %s" % path)
+				return true
+	if not found_any:
+		push_warning("No Nora asset found. Drop one at: %s" % ", ".join(IMPORTED_NORA_CANDIDATES))
+	return false
+
+func _discover_model_candidates(keywords: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	_walk_model_paths("res://assets/models", keywords, out)
+	return out
+
+func _walk_model_paths(root: String, keywords: Array[String], out: Array[String]) -> void:
+	var dir := DirAccess.open(root)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	while true:
+		var name := dir.get_next()
+		if name.is_empty():
+			break
+		if name.begins_with("."):
+			continue
+		var full := root.path_join(name)
+		if dir.current_is_dir():
+			_walk_model_paths(full, keywords, out)
+			continue
+		var lower := name.to_lower()
+		var ext_ok := lower.ends_with(".glb") or lower.ends_with(".gltf") or lower.ends_with(".tscn") or lower.ends_with(".obj")
+		if not ext_ok:
+			continue
+		for kw in keywords:
+			if lower.find(kw) != -1:
+				out.append(full)
+				break
+	dir.list_dir_end()
+
+func _build_style_details() -> void:
+	if not has_node("VisualRoot/Head"):
+		return
+	var head := $VisualRoot/Head as MeshInstance3D
+	var root := $VisualRoot as Node3D
+	var hair := MeshInstance3D.new()
+	hair.name = "HairCap"
+	var hair_mesh := SphereMesh.new()
+	hair_mesh.radius = 0.18
+	hair_mesh.height = 0.18
+	hair.mesh = hair_mesh
+	hair.position = head.position + Vector3(0.0, 0.09, -0.03)
+	var hair_mat := StandardMaterial3D.new()
+	hair_mat.albedo_color = Color(0.11, 0.1, 0.1, 1.0)
+	hair_mat.roughness = 0.9
+	hair.material_override = hair_mat
+	root.add_child(hair)
+
+	# Cleaner coat line detail so fallback Nora looks less placeholder.
+	var trim := MeshInstance3D.new()
+	trim.name = "CoatTrim"
+	var trim_mesh := CapsuleMesh.new()
+	trim_mesh.radius = 0.032
+	trim_mesh.height = 0.54
+	trim.mesh = trim_mesh
+	trim.position = Vector3(0.0, 1.02, 0.175)
+	trim.rotation_degrees.z = 90.0
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color(0.68, 0.18, 0.16, 1.0)
+	trim_mat.roughness = 0.84
+	trim.material_override = trim_mat
+	root.add_child(trim)
+
+	# Faceless mask: keep her uncanny without human facial detail.
+	var face_mask := MeshInstance3D.new()
+	face_mask.name = "FaceMask"
+	var fm := SphereMesh.new()
+	fm.radius = 0.11
+	fm.height = 0.18
+	face_mask.mesh = fm
+	face_mask.position = head.position + Vector3(0.0, 0.01, 0.135)
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color(0.03, 0.03, 0.04, 1.0)
+	fmat.roughness = 0.96
+	face_mask.material_override = fmat
+	root.add_child(face_mask)
 
 func walk_to(target: Vector3) -> void:
 	_target_position = target

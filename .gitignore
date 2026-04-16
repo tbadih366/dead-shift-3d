@@ -1,0 +1,5 @@
+.godot/
+export/
+*.translation
+export_presets.cfg
+export/

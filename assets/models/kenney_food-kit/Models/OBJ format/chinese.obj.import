@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://4uk1oum4fujs"
+path="res://.godot/imported/chinese.obj-12e21f8ca07ee82710152a92d58a7c57.mesh"
+
+[deps]
+
+files=["res://.godot/imported/chinese.obj-12e21f8ca07ee82710152a92d58a7c57.mesh"]
+
+source_file="res://assets/models/kenney_food-kit/Models/OBJ format/chinese.obj"
+dest_files=["res://.godot/imported/chinese.obj-12e21f8ca07ee82710152a92d58a7c57.mesh", "res://.godot/imported/chinese.obj-12e21f8ca07ee82710152a92d58a7c57.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

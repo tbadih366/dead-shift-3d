@@ -1,0 +1,84 @@
+[gd_scene format=3 uid="uid://bootmenuds"]
+
+[ext_resource type="Script" path="res://scripts/boot_menu.gd" id="1_boot"]
+
+[node name="BootMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_boot")
+
+[node name="BG" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.02, 0.028, 1)
+
+[node name="Glow" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.14, 0.03, 0.03, 0.16)
+
+[node name="Center" type="CenterContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="Center"]
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="Title" type="Label" parent="Center/VBox"]
+theme_override_colors/font_color = Color(0.97, 0.95, 0.93, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.9)
+theme_override_constants/shadow_offset_x = 4
+theme_override_constants/shadow_offset_y = 4
+theme_override_font_sizes/font_size = 92
+horizontal_alignment = 1
+text = "DEAD SHIFT"
+
+[node name="Tag" type="Label" parent="Center/VBox"]
+theme_override_colors/font_color = Color(0.8, 0.84, 0.84, 1)
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+text = "Some nights should stay closed."
+
+[node name="Note" type="Label" parent="Center/VBox"]
+theme_override_colors/font_color = Color(0.64, 0.66, 0.68, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+text = "Morrow Medical"
+
+[node name="OpenButton" type="Button" parent="Center/VBox"]
+custom_minimum_size = Vector2(300, 60)
+theme_override_font_sizes/font_size = 28
+text = "Start Game"
+
+[node name="Hint" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -44.0
+offset_right = 220.0
+offset_bottom = -20.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.5, 0.54, 0.58, 1)
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 1
+text = "Alt+Enter fullscreen"

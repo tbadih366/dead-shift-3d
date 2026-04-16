@@ -1,0 +1,21 @@
+[gd_scene format=3 uid="uid://b8ldps6by5j8x"]
+
+[ext_resource type="Script" uid="uid://c6d4nyqyqotr3" path="res://scripts/story_intro.gd" id="1_story"]
+[ext_resource type="Script" uid="uid://cu51c5r1yxgcc" path="res://scripts/level_dressing.gd" id="2b_dress"]
+[ext_resource type="Script" uid="uid://g81ne43eyfku" path="res://scripts/world_environment.gd" id="2_env"]
+[ext_resource type="PackedScene" uid="uid://playerds3d" path="res://scenes/player.tscn" id="3_player"]
+[ext_resource type="PackedScene" uid="uid://c66vfsuoit8lc" path="res://scenes/dialogue_panel.tscn" id="5_dlg"]
+
+[node name="Main" type="Node3D" unique_id=579227991]
+script = ExtResource("1_story")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=77482933]
+script = ExtResource("2_env")
+
+[node name="Player" parent="." unique_id=2074690105 instance=ExtResource("3_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.85, 0.0, 4.8)
+
+[node name="DialogueLayer" parent="." unique_id=1083015154 instance=ExtResource("5_dlg")]
+
+[node name="LevelDressing" type="Node3D" parent="." unique_id=208439910]
+script = ExtResource("2b_dress")

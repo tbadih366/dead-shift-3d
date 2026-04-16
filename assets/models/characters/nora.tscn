@@ -1,0 +1,51 @@
+[gd_scene load_steps=8 format=3]
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
+radius = 0.2
+height = 0.8
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_skirt"]
+radius = 0.24
+height = 1.05
+
+[sub_resource type="SphereMesh" id="SphereMesh_head"]
+radius = 0.14
+height = 0.24
+
+[sub_resource type="SphereMesh" id="SphereMesh_mask"]
+radius = 0.11
+height = 0.18
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cloth"]
+albedo_color = Color(0.14, 0.16, 0.2, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hood"]
+albedo_color = Color(0.1, 0.1, 0.12, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mask"]
+albedo_color = Color(0.03, 0.03, 0.04, 1)
+roughness = 0.98
+
+[node name="ImportedNora" type="Node3D"]
+
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.999848, -0.0174524, 0, 0.0174524, 0.999848, 0, 1.0, 0)
+mesh = SubResource("CapsuleMesh_body")
+surface_material_override/0 = SubResource("StandardMaterial3D_cloth")
+
+[node name="Coat" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.99863, -0.052336, 0, 0.052336, 0.99863, 0, 0.9, 0.01)
+mesh = SubResource("CapsuleMesh_skirt")
+surface_material_override/0 = SubResource("StandardMaterial3D_cloth")
+
+[node name="Head" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.99863, -0.052336, 0, 0.052336, 0.99863, 0, 1.54, 0.03)
+mesh = SubResource("SphereMesh_head")
+surface_material_override/0 = SubResource("StandardMaterial3D_hood")
+
+[node name="FaceMask" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.99863, -0.052336, 0, 0.052336, 0.99863, 0, 1.53, 0.16)
+mesh = SubResource("SphereMesh_mask")
+surface_material_override/0 = SubResource("StandardMaterial3D_mask")

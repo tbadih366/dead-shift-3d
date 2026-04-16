@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://c28y1f6agm5jn"
+path="res://.godot/imported/fries-empty.obj-93acdd428b510bbe55afc61c0aa42d84.mesh"
+
+[deps]
+
+files=["res://.godot/imported/fries-empty.obj-93acdd428b510bbe55afc61c0aa42d84.mesh"]
+
+source_file="res://assets/models/kenney_food-kit/Models/OBJ format/fries-empty.obj"
+dest_files=["res://.godot/imported/fries-empty.obj-93acdd428b510bbe55afc61c0aa42d84.mesh", "res://.godot/imported/fries-empty.obj-93acdd428b510bbe55afc61c0aa42d84.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false
