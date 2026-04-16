@@ -12,6 +12,8 @@ var _active := false
 var _stuck_timer := 0.0
 var _last_flat_position := Vector2.ZERO
 var _using_imported_model := false
+var _imported_body_tint := Color(0.26, 0.3, 0.36, 1.0)
+var _imported_head_tint := Color(0.42, 0.44, 0.48, 1.0)
 const GRAVITY := 16.0
 const IMPORTED_NORA_CANDIDATES := [
 	"res://assets/models/characters/nora.glb",
@@ -37,6 +39,9 @@ func _ready() -> void:
 
 func set_palette(body: Color, head: Color) -> void:
 	if _using_imported_model:
+		_imported_body_tint = body.lightened(0.08)
+		_imported_head_tint = head.lightened(0.06)
+		_restyle_imported_nora($VisualRoot)
 		return
 	var body_mat := StandardMaterial3D.new()
 	body_mat.albedo_color = body
@@ -74,6 +79,7 @@ func _try_use_imported_nora_model() -> bool:
 			imported_mesh.name = "ImportedNoraMesh"
 			imported_mesh.mesh = scene_res as Mesh
 			imported_mesh.scale = Vector3.ONE * 1.05
+			_restyle_imported_nora(imported_mesh)
 			root.add_child(imported_mesh)
 			push_warning("Nora imported from mesh: %s" % path)
 			return true
@@ -89,6 +95,7 @@ func _try_use_imported_nora_model() -> bool:
 				imported_node.position = Vector3(0.0, 0.0, 0.0)
 				imported_node.rotation = Vector3.ZERO
 				imported_node.scale = Vector3.ONE * 1.05
+				_restyle_imported_nora(imported_node)
 				push_warning("Nora imported from scene: %s" % path)
 				return true
 	if not found_any:
@@ -171,6 +178,39 @@ func _build_style_details() -> void:
 	fmat.roughness = 0.96
 	face_mask.material_override = fmat
 	root.add_child(face_mask)
+
+func _restyle_imported_nora(root: Node) -> void:
+	# Normalize very dark third-party Nora assets so they read as a character, not a black blob.
+	if root is MeshInstance3D:
+		var mi := root as MeshInstance3D
+		if mi.mesh != null:
+			for i in range(mi.mesh.get_surface_count()):
+				var src := mi.get_active_material(i) as StandardMaterial3D
+				var mat := StandardMaterial3D.new()
+				if src != null:
+					mat.albedo_color = src.albedo_color
+					mat.roughness = src.roughness
+					mat.metallic = src.metallic
+				# Lift near-black tones into readable charcoal with a subtle rim.
+				var c := mat.albedo_color
+				var lum := (c.r + c.g + c.b) / 3.0
+				if lum < 0.18:
+					mat.albedo_color = _imported_body_tint
+					mat.roughness = maxf(mat.roughness, 0.82)
+				var node_name := String(root.name).to_lower()
+				if node_name.find("head") != -1:
+					mat.albedo_color = _imported_head_tint
+				elif node_name.find("coat") != -1 or node_name.find("body") != -1:
+					mat.albedo_color = _imported_body_tint
+				mat.emission_enabled = true
+				mat.emission = Color(0.06, 0.08, 0.1)
+				mat.emission_energy_multiplier = 0.12
+				mi.set_surface_override_material(i, mat)
+	# Hide explicit face-mask meshes so Nora doesn't read as a floating black orb at distance.
+	if root is MeshInstance3D and String(root.name).to_lower().find("mask") != -1:
+		(root as MeshInstance3D).visible = false
+	for child in root.get_children():
+		_restyle_imported_nora(child)
 
 func walk_to(target: Vector3) -> void:
 	_target_position = target

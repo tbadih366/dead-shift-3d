@@ -30,6 +30,7 @@ var _presenting_sequence := false
 var _presenting_notice := false
 var _notice_tween: Tween
 var _hud_enabled := false
+var _force_auto_advance := false
 
 func _ready() -> void:
 	_apply_hud_layout()
@@ -56,6 +57,9 @@ func _setup_audio() -> void:
 func show_hud(value: bool) -> void:
 	_hud_enabled = value
 	_update_hud_visibility()
+
+func set_force_auto_advance(value: bool) -> void:
+	_force_auto_advance = value
 
 func set_objective(text: String) -> void:
 	_objective.text = text
@@ -111,29 +115,31 @@ func set_tape_profile(profile: String) -> void:
 	_post_fx.visible = true
 	match profile:
 		"intro":
-			mat.set_shader_parameter("scanline_strength", 0.045)
-			mat.set_shader_parameter("noise_strength", 0.016)
-			mat.set_shader_parameter("warp_strength", 0.00002)
-			mat.set_shader_parameter("bleed_strength", 0.0002)
-			mat.set_shader_parameter("vignette_strength", 0.17)
-			mat.set_shader_parameter("jitter_strength", 0.00005)
-			mat.set_shader_parameter("blackout_mix", 0.0)
+			_set_post_param(mat, "scanline_strength", 0.05)
+			_set_post_param(mat, "noise_strength", 0.02)
+			_set_post_param(mat, "warp_strength", 0.00004)
+			_set_post_param(mat, "bleed_strength", 0.00024)
+			_set_post_param(mat, "vignette_strength", 0.22)
+			_set_post_param(mat, "jitter_strength", 0.00008)
+			_set_post_param(mat, "blackout_mix", 0.0)
 		"mild":
-			mat.set_shader_parameter("scanline_strength", 0.032)
-			mat.set_shader_parameter("noise_strength", 0.01)
-			mat.set_shader_parameter("warp_strength", 0.0)
-			mat.set_shader_parameter("bleed_strength", 0.0)
-			mat.set_shader_parameter("vignette_strength", 0.12)
-			mat.set_shader_parameter("jitter_strength", 0.0)
-			mat.set_shader_parameter("blackout_mix", 0.0)
+			# Outdoor readability: keep storm visible while retaining tape texture.
+			_set_post_param(mat, "scanline_strength", 0.034)
+			_set_post_param(mat, "noise_strength", 0.013)
+			_set_post_param(mat, "warp_strength", 0.00002)
+			_set_post_param(mat, "bleed_strength", 0.00012)
+			_set_post_param(mat, "vignette_strength", 0.16)
+			_set_post_param(mat, "jitter_strength", 0.00004)
+			_set_post_param(mat, "blackout_mix", 0.0)
 		"spike":
-			mat.set_shader_parameter("scanline_strength", 0.055)
-			mat.set_shader_parameter("noise_strength", 0.02)
-			mat.set_shader_parameter("warp_strength", 0.00015)
-			mat.set_shader_parameter("bleed_strength", 0.00055)
-			mat.set_shader_parameter("vignette_strength", 0.28)
-			mat.set_shader_parameter("jitter_strength", 0.00015)
-			mat.set_shader_parameter("blackout_mix", 0.0)
+			# Indoor stress beats: stronger aberration and instability.
+			_set_post_param(mat, "scanline_strength", 0.07)
+			_set_post_param(mat, "noise_strength", 0.03)
+			_set_post_param(mat, "warp_strength", 0.00022)
+			_set_post_param(mat, "bleed_strength", 0.0007)
+			_set_post_param(mat, "vignette_strength", 0.34)
+			_set_post_param(mat, "jitter_strength", 0.00024)
+			_set_post_param(mat, "blackout_mix", 0.0)
 
 func glitch_burst(duration := 0.35) -> void:
 	set_tape_profile("spike")
@@ -146,15 +152,26 @@ func set_horror_post(active: bool) -> void:
 		return
 	_post_fx.visible = true
 	if active:
-		mat.set_shader_parameter("blackout_mix", 0.82)
-		mat.set_shader_parameter("vignette_strength", 0.72)
-		mat.set_shader_parameter("noise_strength", 0.048)
-		mat.set_shader_parameter("scanline_strength", 0.078)
-		mat.set_shader_parameter("jitter_strength", 0.00035)
-		mat.set_shader_parameter("warp_strength", 0.00012)
-		mat.set_shader_parameter("bleed_strength", 0.00045)
+		_set_post_param(mat, "blackout_mix", 0.82)
+		_set_post_param(mat, "vignette_strength", 0.78)
+		_set_post_param(mat, "noise_strength", 0.056)
+		_set_post_param(mat, "scanline_strength", 0.086)
+		_set_post_param(mat, "jitter_strength", 0.00038)
+		_set_post_param(mat, "warp_strength", 0.00018)
+		_set_post_param(mat, "bleed_strength", 0.00058)
 	else:
-		mat.set_shader_parameter("blackout_mix", 0.0)
+		set_tape_profile("mild")
+
+func _set_post_param(mat: ShaderMaterial, param: StringName, value: Variant) -> void:
+	if mat == null:
+		return
+	var sh := mat.shader
+	if sh == null:
+		return
+	for uniform in sh.get_shader_uniform_list():
+		if StringName(uniform.name) == param:
+			mat.set_shader_parameter(param, value)
+			return
 
 func play_blackout_sting() -> void:
 	if _playback == null:
@@ -177,11 +194,12 @@ func present_sequence(lines: Array, blocking := true) -> void:
 	_presenting_sequence = true
 	_objective_wrap.visible = false
 	_prompt.visible = false
+	var use_blocking := blocking and not _force_auto_advance
 	var root := _caption_root
 	root.visible = true
 	for line_data in lines:
-		await _present_line(line_data, blocking, root, _caption_name, _caption_body)
-		if blocking:
+		await _present_line(line_data, use_blocking, root, _caption_name, _caption_body)
+		if use_blocking:
 			await _wait_for_advance()
 		else:
 			await _hold_for(line_data.get("hold", 1.4))
@@ -248,7 +266,10 @@ func _input(event: InputEvent) -> void:
 	var pressed := false
 	if event is InputEventMouseButton and event.pressed:
 		pressed = true
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ENTER:
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_E or event.keycode == KEY_SPACE:
+			pressed = true
+	elif event.is_action_pressed("ui_accept"):
 		pressed = true
 	if not pressed:
 		return
