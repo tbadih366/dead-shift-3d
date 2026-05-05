@@ -12,6 +12,14 @@ const _CRITICAL_PATHS: Array[String] = [
 	"res://scripts/player_controller.gd",
 	"res://scripts/dialogue_panel.gd",
 ]
+const _STORY_CONTRACT_SNIPPETS: Array[String] = [
+	"func _resolve_ending_run()",
+	"unlock_front_door()",
+	"open_front_door()",
+	"func _ending_cinematic",
+	"Thank you for playing.",
+	"ENDING_RESOLVED",
+]
 
 func _init() -> void:
 	for p in _CRITICAL_PATHS:
@@ -28,5 +36,11 @@ func _init() -> void:
 		push_error("CI validate: main.tscn is not a PackedScene")
 		quit(1)
 		return
+	var story_text := FileAccess.get_file_as_string("res://scripts/story_intro.gd")
+	for snippet in _STORY_CONTRACT_SNIPPETS:
+		if story_text.find(snippet) == -1:
+			push_error("CI validate: story contract missing %s" % snippet)
+			quit(1)
+			return
 	print("CI validate: OK (%d paths checked)" % _CRITICAL_PATHS.size())
 	quit(0)

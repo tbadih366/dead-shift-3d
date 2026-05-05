@@ -505,7 +505,7 @@ func _place_model(base: String, filename: String, pos: Vector3, rot_y := 0.0, sc
 		inst.position = pos
 		inst.rotation_degrees.y = rot_y
 		inst.scale = Vector3(scl, scl, scl)
-		_apply_ps1_filter(inst)
+		_apply_vhs_filter(inst)
 		if inst is Node3D:
 			_stabilize_imported_scale(inst as Node3D, base)
 		# Auto-ground floor props so missing/odd pivots do not float (skip for wall-mounted models).
@@ -519,7 +519,7 @@ func _place_model(base: String, filename: String, pos: Vector3, rot_y := 0.0, sc
 		mesh_inst.position = pos
 		mesh_inst.rotation_degrees.y = rot_y
 		mesh_inst.scale = Vector3(scl, scl, scl)
-		_apply_ps1_filter(mesh_inst)
+		_apply_vhs_filter(mesh_inst)
 		_stabilize_imported_scale(mesh_inst, base)
 		if ground_snap and pos.y <= 0.06:
 			_snap_node_min_y(mesh_inst, pos.y)
@@ -612,7 +612,7 @@ func _collect_bounds(node: Node3D, xf: Transform3D) -> Variant:
 		return null
 	return merged
 
-func _apply_ps1_filter(node: Node) -> void:
+func _apply_vhs_filter(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh != null:
@@ -621,7 +621,7 @@ func _apply_ps1_filter(node: Node) -> void:
 				if mat is StandardMaterial3D:
 					mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	for child in node.get_children():
-		_apply_ps1_filter(child)
+		_apply_vhs_filter(child)
 
 func _make_item_fallback(pos: Vector3, hint: String, rot_y: float, scl: float) -> Node3D:
 	var root := Node3D.new()
@@ -1256,7 +1256,7 @@ func _build_coolers() -> void:
 		door_mat.metallic = 0.05
 		door_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 		door_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		door_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_PRE_PASS
+		door_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
 		door.material_override = door_mat
 		add_child(door)
 		_add_box("CoolerDoorFrame_%d" % i, Vector3(1.06, 2.08, 0.03), Vector3(x, 1.04, -STORE_D * 0.5 + 1.34), _dark_metal_mat())
@@ -2246,7 +2246,7 @@ func _add_side_window(pos: Vector3, size: Vector2) -> void:
 	glass_mat.emission_enabled = false
 	glass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glass_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_PRE_PASS
+	glass_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
 	glass.material_override = glass_mat
 	add_child(glass)
 	var fm := _make_paint(Color(0.44, 0.48, 0.54))
@@ -2268,7 +2268,7 @@ func _add_window(pos: Vector3, size: Vector2) -> void:
 	mat.emission_enabled = false
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_PRE_PASS
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
 	pane.material_override = mat
 	add_child(pane)
 

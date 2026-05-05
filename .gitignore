@@ -5,3 +5,4 @@ export_presets.cfg
 export/
 *.zip
 *.blend
+godot_run.log

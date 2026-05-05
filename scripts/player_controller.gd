@@ -294,7 +294,7 @@ func _try_use_imported_hands() -> bool:
 			mi.scale = Vector3.ONE
 			_view_model.add_child(mi)
 			_imported_hands_root = mi
-			push_warning("Hands imported from mesh: %s" % path)
+			print("Hands imported from mesh: %s" % path)
 			return true
 		if scene_res is PackedScene:
 			_hide_default_hand_parts()
@@ -307,7 +307,7 @@ func _try_use_imported_hands() -> bool:
 				imported_node.rotation = Vector3.ZERO
 				imported_node.scale = Vector3.ONE
 				_imported_hands_root = imported_node
-				push_warning("Hands imported from scene: %s" % path)
+				print("Hands imported from scene: %s" % path)
 				return true
 	if not found_any:
 		push_warning("No hand asset found. Drop a model at: %s" % ", ".join(IMPORTED_HANDS_CANDIDATES))

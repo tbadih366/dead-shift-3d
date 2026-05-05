@@ -21,7 +21,18 @@ This project is designed to showcase:
 - Front-door lock/exit logic and ending cinematic path
 - Physical props with gravity and interaction polish
 - Sword easter egg with pickup, hand view model, swing, and hit response
+- VHS presentation layer for text, glitches, scare spikes, and blackout mood shifts
 - Runtime visualizer toggle (`F9`) for in-engine debugging
+
+## Design Architecture
+
+Dead Shift is organized as a playable slice rather than a loose collection of test scenes:
+
+- `StoryIntro` drives objective state, cinematic beats, dialogue pacing, and the final RUN ending.
+- `LevelDressing` builds the store, stockroom, props, clues, breaker panel, doors, windows, breakables, and VHS-filtered asset imports.
+- `PlayerController` owns first-person movement, view model state, sword pickup/swing events, and gravity.
+- `DialoguePanel` owns HUD prompts, tape profiles, notices, audio stingers, fades, and end-card presentation.
+- `tools/scene_probe.gd` validates that core markers exist, gravity props are present, and the stockroom has no suspicious thin dark panels.
 
 ## Tech Stack
 
@@ -64,16 +75,19 @@ docs/         Publish and workflow notes
 
 ## Validation
 
-Headless startup check:
+Headless project checks:
 
 ```powershell
-& "C:\Users\EGHI0\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.6.2-stable_win64_console.exe" --headless --path . --quit
+& "C:\Users\EGHI0\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.6.2-stable_win64_console.exe" --headless --path . --script res://tools/ci_validate.gd
+& "C:\Users\EGHI0\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.6.2-stable_win64_console.exe" --headless --path . --script res://tools/scene_probe.gd
 ```
 
 Expected result includes:
 
 ```text
-Godot Engine v4.6.2.stable...
+CI validate: OK
+scene_probe: suspicious_thin_dark_meshes=0
+scene_probe: dynamic_rigid_bodies=18
 ```
 
 ## Recommended GitHub Repo Setup (for launch)
@@ -87,8 +101,4 @@ Then pin this README at root and add screenshots/GIFs under `docs/media/` for a 
 
 ## Credits
 
-See [CREDITS.txt](C:/Users/EGHI0/Projects/dead-shift-3d/CREDITS.txt) for third-party assets and attribution.
-
----
-
-If you want, I can also generate a matching `LICENSE`, `CONTRIBUTING.md`, and a one-click release checklist so the repo looks fully production-ready on GitHub.
+See [CREDITS.txt](CREDITS.txt) for third-party assets and attribution.

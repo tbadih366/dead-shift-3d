@@ -83,7 +83,7 @@ func _try_use_imported_nora_model() -> bool:
 			imported_mesh.scale = Vector3.ONE * 1.05
 			_restyle_imported_nora(imported_mesh)
 			root.add_child(imported_mesh)
-			push_warning("Nora imported from mesh: %s" % path)
+			print("Nora imported from mesh: %s" % path)
 			return true
 		if scene_res is PackedScene:
 			for child in root.get_children():
@@ -96,7 +96,7 @@ func _try_use_imported_nora_model() -> bool:
 					for child in root.get_children():
 						if child is Node3D:
 							child.visible = true
-					push_warning("Rejected low-detail Nora import: %s" % path)
+					print("Rejected low-detail Nora import: %s" % path)
 					continue
 				imported.name = "ImportedNora"
 				root.add_child(imported)
@@ -105,7 +105,7 @@ func _try_use_imported_nora_model() -> bool:
 				imported_node.rotation = Vector3.ZERO
 				imported_node.scale = Vector3.ONE * 1.05
 				_restyle_imported_nora(imported_node)
-				push_warning("Nora imported from scene: %s" % path)
+				print("Nora imported from scene: %s" % path)
 				return true
 	if not found_any:
 		push_warning("No Nora asset found. Drop one at: %s" % ", ".join(IMPORTED_NORA_CANDIDATES))
