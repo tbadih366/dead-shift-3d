@@ -15,8 +15,8 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Dead Shift"
-config/description="Third-person horror story slice — Annex Nine."
-config/version="0.2.0"
+config/description="First-person night-shift horror slice — convenience store, one bad shift."
+config/version="1.0.0"
 run/main_scene="res://scenes/boot_menu.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 
@@ -28,6 +28,10 @@ window/size/viewport_height=1080
 [filesystem]
 
 import/blender/enabled=false
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/deadshift_visualizer/plugin.cfg")
 
 [rendering]
 

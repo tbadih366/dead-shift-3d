@@ -31,6 +31,8 @@ var _presenting_notice := false
 var _notice_tween: Tween
 var _hud_enabled := false
 var _force_auto_advance := false
+var _last_break_in_sfx_ms := -10000
+var _last_glass_sfx_ms := -10000
 
 func _ready() -> void:
 	_apply_hud_layout()
@@ -230,6 +232,10 @@ func play_door_chime() -> void:
 func play_break_in_hit() -> void:
 	if _playback == null:
 		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_break_in_sfx_ms < 180:
+		return
+	_last_break_in_sfx_ms = now_ms
 	_push_tone(92.0, 0.12, 0.16)
 	_push_tone(68.0, 0.09, 0.18)
 	_push_tone(124.0, 0.08, 0.12)
@@ -237,6 +243,10 @@ func play_break_in_hit() -> void:
 func play_glass_shatter() -> void:
 	if _playback == null:
 		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_glass_sfx_ms < 240:
+		return
+	_last_glass_sfx_ms = now_ms
 	_push_tone(1880.0, 0.03, 0.08)
 	_push_tone(1320.0, 0.03, 0.08)
 	_push_tone(920.0, 0.04, 0.07)

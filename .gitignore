@@ -3,3 +3,5 @@ export/
 *.translation
 export_presets.cfg
 export/
+*.zip
+*.blend

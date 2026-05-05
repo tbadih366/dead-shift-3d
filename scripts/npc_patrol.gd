@@ -33,6 +33,8 @@ const IMPORTED_NORA_CANDIDATES := [
 func _ready() -> void:
 	_target_position = global_position
 	_last_flat_position = Vector2(global_position.x, global_position.z)
+	# Nora model forward was reversed; flip visual root to face correctly.
+	($VisualRoot as Node3D).rotation_degrees.y = 180.0
 	_using_imported_model = _try_use_imported_nora_model()
 	if not _using_imported_model:
 		_build_style_details()
@@ -89,6 +91,13 @@ func _try_use_imported_nora_model() -> bool:
 					child.visible = false
 			var imported := (scene_res as PackedScene).instantiate()
 			if imported is Node3D:
+				if not _is_high_fidelity_import(imported):
+					# Reject ultra-simple dark capsule stand-ins; keep richer built-in Nora instead.
+					for child in root.get_children():
+						if child is Node3D:
+							child.visible = true
+					push_warning("Rejected low-detail Nora import: %s" % path)
+					continue
 				imported.name = "ImportedNora"
 				root.add_child(imported)
 				var imported_node := imported as Node3D
@@ -101,6 +110,18 @@ func _try_use_imported_nora_model() -> bool:
 	if not found_any:
 		push_warning("No Nora asset found. Drop one at: %s" % ", ".join(IMPORTED_NORA_CANDIDATES))
 	return false
+
+func _is_high_fidelity_import(node: Node) -> bool:
+	var mesh_count := _count_mesh_instances(node)
+	# Require a substantial mesh count to reject primitive blob stand-ins.
+	# This intentionally favors the built-in Nora rig over low-detail imports.
+	return mesh_count >= 18
+
+func _count_mesh_instances(node: Node) -> int:
+	var total := 1 if node is MeshInstance3D else 0
+	for child in node.get_children():
+		total += _count_mesh_instances(child)
+	return total
 
 func _discover_model_candidates(keywords: Array[String]) -> Array[String]:
 	var out: Array[String] = []
@@ -166,18 +187,30 @@ func _build_style_details() -> void:
 	root.add_child(trim)
 
 	# Faceless mask: keep her uncanny without human facial detail.
-	var face_mask := MeshInstance3D.new()
-	face_mask.name = "FaceMask"
-	var fm := SphereMesh.new()
-	fm.radius = 0.11
-	fm.height = 0.18
-	face_mask.mesh = fm
-	face_mask.position = head.position + Vector3(0.0, 0.01, 0.135)
-	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = Color(0.03, 0.03, 0.04, 1.0)
-	fmat.roughness = 0.96
-	face_mask.material_override = fmat
-	root.add_child(face_mask)
+	for eye_x in [-0.045, 0.045]:
+		var eye := MeshInstance3D.new()
+		eye.name = "Eye_%s" % str(eye_x)
+		var em := SphereMesh.new()
+		em.radius = 0.016
+		em.height = 0.032
+		eye.mesh = em
+		eye.position = head.position + Vector3(eye_x, 0.015, 0.138)
+		var emat := StandardMaterial3D.new()
+		emat.albedo_color = Color(0.84, 0.84, 0.82, 1.0)
+		emat.roughness = 0.35
+		eye.material_override = emat
+		root.add_child(eye)
+	var mouth := MeshInstance3D.new()
+	mouth.name = "MouthLine"
+	var mm := BoxMesh.new()
+	mm.size = Vector3(0.06, 0.006, 0.01)
+	mouth.mesh = mm
+	mouth.position = head.position + Vector3(0.0, -0.035, 0.14)
+	var mmat := StandardMaterial3D.new()
+	mmat.albedo_color = Color(0.24, 0.14, 0.14, 1.0)
+	mmat.roughness = 0.7
+	mouth.material_override = mmat
+	root.add_child(mouth)
 
 func _restyle_imported_nora(root: Node) -> void:
 	# Normalize very dark third-party Nora assets so they read as a character, not a black blob.

@@ -1,0 +1,18 @@
+Dead Shift — credits & third-party notices
+============================================
+
+Game: Dead Shift (Godot 4 project in this repository)
+
+Engine
+------
+- Godot Engine — https://godotengine.org — MIT License
+
+Store kit / props (see each pack’s License.txt under assets/models)
+--------------------------------------------------------------------
+- Kenney.nl asset packs included under assets/models/kenney_*
+
+Environment textures (CC0)
+--------------------------
+- AmbientCG / CC0 PBR textures under assets/textures/cc0/ (per-folder license where provided)
+
+If you ship a build, include this file and the Kenney License.txt files that ship with the models you bundle.

@@ -39,9 +39,13 @@ var _stockroom_searched := false
 var _stockroom_clues_found := 0
 var _lockdown_done := false
 var _power_restored := false
+var _breaker_steps_done := 0
+var _sword_acquired := false
 
 func _ready() -> void:
 	_player.interact_pressed.connect(_on_interact_pressed)
+	if _player.has_signal("sword_swung"):
+		_player.sword_swung.connect(_on_sword_swung)
 	_player.capture_mouse()
 	_player.set_can_move(false)
 	_player.set_can_look(false)
@@ -61,6 +65,10 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _busy:
 		return
+	if not _sword_acquired and _level.sword_marker != null and _is_near(_level.sword_marker.global_position, 3.4):
+		if _stage != Stage.ENDING_RESOLVED:
+			_update_prompt(_level.sword_marker.global_position, 3.4, "Grab side sword (press E)")
+			return
 	match _stage:
 		Stage.FIRST_TASK:
 			if not _restock_supply_taken:
@@ -81,7 +89,7 @@ func _process(_delta: float) -> void:
 		Stage.NORA_STORY:
 			_update_prompt(_level.customer_target.global_position, 2.4, "Talk to Nora")
 		Stage.STOCKROOM_HOOK, Stage.STOCKROOM_REVEAL:
-			_update_prompt(_level.stockroom_marker.global_position, 1.8, "Check stock door")
+			_update_prompt(_level.stockroom_door_marker.global_position, 1.8, "Check stock door")
 		Stage.STOCKROOM_SEARCH:
 			var clue := _current_stockroom_clue_marker()
 			if clue != null:
@@ -99,6 +107,8 @@ func _process(_delta: float) -> void:
 
 func _on_interact_pressed() -> void:
 	if _busy:
+		return
+	if await _try_pickup_sword():
 		return
 	match _stage:
 		Stage.FIRST_TASK:
@@ -158,7 +168,7 @@ func _begin_first_task() -> void:
 	_stage = Stage.FIRST_TASK
 	_dialogue.show_hud(true)
 	_dialogue.set_objective("Restock the middle aisle shelf")
-	_dialogue.set_status("Step 1/9 — grab supply tote from stockroom, then fill middle aisle shelf")
+	_dialogue.set_status("Step 1/10 — grab supply tote from stockroom, then fill middle aisle shelf")
 	_dialogue.set_tape_profile("mild")
 	_player.show_injured_hand(false)
 	_player.set_can_look(true)
@@ -189,7 +199,7 @@ func _handle_first_task() -> void:
 		], false)
 		_restock_supply_taken = true
 		_dialogue.set_objective("Restock the middle aisle shelf")
-		_dialogue.set_status("Step 1/9 — fill the middle shelf from stockroom supply")
+		_dialogue.set_status("Step 1/10 — fill the middle shelf from stockroom supply")
 		_level.set_guide_target(_level.stocking_marker)
 		_player.set_can_move(true)
 		_busy = false
@@ -210,14 +220,14 @@ func _handle_first_task() -> void:
 	], false)
 	_stage = Stage.PHONE_CALL
 	_dialogue.set_objective("Answer Maya's call")
-	_dialogue.set_status("Step 2/9 — listen, then get behind the counter")
+	_dialogue.set_status("Step 2/10 — listen, then get behind the counter")
 	await _run_phone_call()
 
 # --- PHONE CALL FROM MAYA ---
 
 func _run_phone_call() -> void:
 	await _dialogue.show_notice("Your phone buzzes in your pocket.", 1.2, "tense")
-	await _dialogue.show_notice("[INCOMING CALL: MAYA]\nSwipe to answer...", 1.15, "memory")
+	await _dialogue.show_notice("[INCOMING CALL: MAYA]\nYou thumb the screen. It answers.", 1.15, "memory")
 	await _dialogue.show_radio_lines([
 		_line("MAYA", "You there? Store lights are on. That's good.", "memory", "radio"),
 	])
@@ -231,10 +241,10 @@ func _run_phone_call() -> void:
 		_line("ROOK", "It's fine.", "normal", "rook"),
 	], false)
 	await _dialogue.show_radio_lines([
-		_line("MAYA", "Liar. Listen, I need you to stay till six. There's a delivery truck coming at four. Sign for it, stack it, close the back window. I know about the window.", "memory", "radio"),
+		_line("MAYA", "Liar. Listen, I need you to stay till six. There's a delivery truck coming at four. Sign for it, stack it, secure the back wall panel. I know about that panel.", "memory", "radio"),
 	])
 	await _dialogue.present_sequence([
-		_line("ROOK", "You know about the window.", "tense", "rook"),
+		_line("ROOK", "You know about the panel.", "tense", "rook"),
 		_line("ROOK", "Of course she does. She knows everything that breaks in this place.", "normal", "rook"),
 	], false)
 	await _dialogue.show_radio_lines([
@@ -246,7 +256,7 @@ func _run_phone_call() -> void:
 	await _dialogue.show_notice("She hangs up. The store feels bigger now.", 1.6, "memory")
 	await get_tree().create_timer(0.6).timeout
 	await _dialogue.present_sequence([
-		_line("ROOK", "Delivery at four. Close the back window. Don't be a hero.", "memory", "rook"),
+		_line("ROOK", "Delivery at four. Secure the back panel. Don't be a hero.", "memory", "rook"),
 		_line("ROOK", "Maya's rules. Simple enough if you don't think about why she made them.", "normal", "rook"),
 	], false)
 	await _dialogue.show_notice("The fluorescent tubes hum overhead. Outside, nothing moves.", 1.4, "tense")
@@ -254,7 +264,7 @@ func _run_phone_call() -> void:
 	await get_tree().create_timer(0.5).timeout
 	_stage = Stage.CUSTOMER_ARRIVING
 	_dialogue.set_objective("Get behind the counter")
-	_dialogue.set_status("Step 3/9 — follow the beacon to the register")
+	_dialogue.set_status("Step 3/10 — follow the beacon to the register")
 	_level.set_guide_target(_level.counter_marker)
 	_player.set_can_look(true)
 	_player.set_can_move(true)
@@ -275,7 +285,7 @@ func _start_customer_arrival_sequence() -> void:
 	_dialogue.play_door_chime()
 	_stage = Stage.MEET_CUSTOMER
 	_dialogue.set_objective("Meet the woman at the front counter")
-	_dialogue.set_status("Step 4/9 — look toward Nora; she'll talk when you face her")
+	_dialogue.set_status("Step 4/10 — look toward Nora; she'll talk when you face her")
 	_level.set_guide_target(_level.customer_target)
 	_player.set_can_look(true)
 	_player.set_can_move(true)
@@ -307,7 +317,7 @@ func _handle_customer_cutscene() -> void:
 		_line("ROOK", "Only when I need my hands steady.", "normal", "rook"),
 	], true)
 	_dialogue.set_objective("Grab the trauma kit from behind the counter")
-	_dialogue.set_status("Step 5/9 — red kit behind counter; press E at register area")
+	_dialogue.set_status("Step 5/10 — red kit behind counter; press E at register area")
 	_stage = Stage.AFTER_CUSTOMER
 	_player.show_injured_hand(false)
 	_player.set_can_look(true)
@@ -339,7 +349,7 @@ func _handle_after_customer() -> void:
 	await _dialogue.show_notice("Nora is examining the contents. Her hands are shaking.", 1.4, "tense")
 	_stage = Stage.NORA_STORY
 	_dialogue.set_objective("Talk to Nora about her brother")
-	_dialogue.set_status("Step 6/9 — Nora at counter; press E when close")
+	_dialogue.set_status("Step 6/10 — Nora at counter; press E when close")
 	_level.set_guide_target(_level.customer_target)
 	_player.set_can_move(true)
 	_busy = false
@@ -382,7 +392,7 @@ func _handle_nora_story() -> void:
 	_dialogue.play_break_in_hit()
 	await _dialogue.show_notice("A SECOND hit. Metal screaming against metal.", 1.5, "corrupt")
 	_dialogue.play_glass_shatter()
-	await _dialogue.show_notice("Glass fractures in the stockroom window.", 1.3, "corrupt")
+	await _dialogue.show_notice("Glass pops from the stockroom back wall seam.", 1.3, "corrupt")
 	await _dialogue.present_sequence([
 		_line("NORA", "What the hell was that?", "tense", "customer"),
 		_line("ROOK", "Stay here.", "tense", "rook"),
@@ -391,16 +401,16 @@ func _handle_nora_story() -> void:
 	], true)
 	_stage = Stage.STOCKROOM_HOOK
 	_dialogue.set_objective("Check the stockroom door")
-	_dialogue.set_status("Step 7/9 — back hall beacon; press E at the door")
+	_dialogue.set_status("Step 7/10 — back hall beacon; press E at the door")
 	_player.set_can_look(true)
 	_player.set_can_move(true)
-	_level.set_guide_target(_level.stockroom_marker)
+	_level.set_guide_target(_level.stockroom_door_marker)
 	_busy = false
 
 # --- STOCKROOM ---
 
 func _handle_stockroom_hook() -> void:
-	if _stockroom_pinged or not _is_near(_level.stockroom_marker.global_position, 2.6):
+	if _stockroom_pinged or not _is_near(_level.stockroom_door_marker.global_position, 2.6):
 		return
 	_stockroom_pinged = true
 	_busy = true
@@ -415,13 +425,13 @@ func _handle_stockroom_hook() -> void:
 	], true)
 	_stage = Stage.STOCKROOM_REVEAL
 	_dialogue.set_objective("Open the stockroom door")
-	_dialogue.set_status("Press E at the handle")
+	_dialogue.set_status("Step 7/10 — press E at the handle")
 	_player.set_can_move(true)
-	_level.set_guide_target(_level.stockroom_marker)
+	_level.set_guide_target(_level.stockroom_door_marker)
 	_busy = false
 
 func _handle_stockroom_reveal() -> void:
-	if _stockroom_revealed or not _is_near(_level.stockroom_marker.global_position, 2.6):
+	if _stockroom_revealed or not _is_near(_level.stockroom_door_marker.global_position, 2.6):
 		return
 	_stockroom_revealed = true
 	_busy = true
@@ -435,7 +445,7 @@ func _handle_stockroom_reveal() -> void:
 	_dialogue.play_glass_shatter()
 	await _scare_jolt(0.15)
 	await _level.show_window_stalker(1.05)
-	await _dialogue.show_notice("A face presses into the broken stockroom window.", 1.35, "corrupt")
+	await _dialogue.show_notice("A face presses against the cracked stockroom back wall.", 1.35, "corrupt")
 	# Immediate second pass to feel like an intentional jumpscare beat, not a one-frame pop.
 	_dialogue.play_glass_shatter()
 	await _scare_jolt(0.22)
@@ -444,7 +454,7 @@ func _handle_stockroom_reveal() -> void:
 	_dialogue.play_glass_shatter()
 	await _scare_jolt(0.16)
 	await _level.show_window_stalker(0.9)
-	await _dialogue.show_notice("One last look from the window. Then nothing.", 1.0, "corrupt")
+	await _dialogue.show_notice("One last look from the back wall. Then nothing.", 1.0, "corrupt")
 	await _dialogue.glitch_burst(0.45)
 	await _dialogue.present_sequence([
 		_line("ROOK", "Door's open.", "tense", "rook"),
@@ -454,7 +464,7 @@ func _handle_stockroom_reveal() -> void:
 	_dialogue.play_footsteps()
 	await _dialogue.show_notice("Your shoes crunch on broken glass.", 1.2, "corrupt")
 	await _dialogue.present_sequence([
-		_line("ROOK", "Back window's smashed from outside. Frame bent inward.", "tense", "rook"),
+		_line("ROOK", "Back wall panel is blown inward. Fresh glass everywhere.", "tense", "rook"),
 		_line("ROOK", "Cold air and wet footprints. Two sets. They're close.", "corrupt", "corrupt"),
 		_line("ROOK", "The lockbox shelf is open. Chain's been cut.", "corrupt", "corrupt"),
 		_line("ROOK", "Whoever did this knew exactly where to look.", "tense", "rook"),
@@ -464,7 +474,7 @@ func _handle_stockroom_reveal() -> void:
 	_stage = Stage.STOCKROOM_SEARCH
 	_stockroom_clues_found = 0
 	_dialogue.set_objective("Search the stockroom for clues")
-	_dialogue.set_status("Step 7/9 — find 3 clues; beacon moves to each marker")
+	_dialogue.set_status("Step 8/10 — find 3 clues; beacon moves to each marker")
 	_player.set_can_look(true)
 	_player.set_can_move(true)
 	_level.set_guide_target(_current_stockroom_clue_marker())
@@ -484,7 +494,7 @@ func _handle_stockroom_search() -> void:
 	match _stockroom_clues_found:
 		1:
 			await _dialogue.present_sequence([
-				_line("ROOK", "Blood on the windowsill. Not mine.", "corrupt", "corrupt"),
+				_line("ROOK", "Blood on the back wall seam. Not mine.", "corrupt", "corrupt"),
 				_line("ROOK", "Glass points inward. They came in from outside.", "tense", "rook"),
 			], false)
 			_dialogue.play_footsteps()
@@ -497,7 +507,7 @@ func _handle_stockroom_search() -> void:
 			_dialogue.play_glass_shatter()
 			await _scare_jolt(0.18)
 			await _level.show_window_stalker(0.75)
-			await _dialogue.show_notice("A shape leans into the broken window and jerks back out.", 1.2, "corrupt")
+			await _dialogue.show_notice("A shape leans into the cracked wall seam and jerks back out.", 1.2, "corrupt")
 		3:
 			await _dialogue.present_sequence([
 				_line("ROOK", "Cut chain. Empty mount. They took the morphine lockbox.", "corrupt", "corrupt"),
@@ -506,13 +516,13 @@ func _handle_stockroom_search() -> void:
 			_dialogue.play_glass_shatter()
 			await _scare_jolt(0.24)
 			await _level.show_window_stalker(0.9)
-			await _dialogue.show_notice("It is back at the window. Closer this time.", 1.0, "corrupt")
+			await _dialogue.show_notice("It is back at the wall seam. Closer this time.", 1.0, "corrupt")
 		_:
 			pass
 
 	if _stockroom_clues_found < 3:
 		_dialogue.set_objective("Search the stockroom for clues")
-		_dialogue.set_status("Step 7/9 — found %d/3 clues" % _stockroom_clues_found)
+		_dialogue.set_status("Step 8/10 — found %d/3 clues" % _stockroom_clues_found)
 		_player.set_can_look(true)
 		_player.set_can_move(true)
 		_level.set_guide_target(_current_stockroom_clue_marker())
@@ -532,7 +542,7 @@ func _handle_stockroom_search() -> void:
 	], false)
 	_stage = Stage.RETURN_TO_NORA
 	_dialogue.set_objective("Go back to Nora")
-	_dialogue.set_status("Step 8/9 — front counter; press E beside Nora")
+	_dialogue.set_status("Step 9/10 — front counter; press E beside Nora")
 	_player.set_can_look(true)
 	_player.set_can_move(true)
 	_level.set_guide_target(_level.customer_target)
@@ -565,7 +575,7 @@ func _handle_return_to_nora() -> void:
 		_face_target(_customer_focus_point(), deg_to_rad(-3.0), 1.0)
 	await _dialogue.present_sequence([
 		_line("NORA", "You look pale.", "tense", "customer"),
-		_line("ROOK", "Back window's been forced open. Someone broke in through the stockroom.", "normal", "rook"),
+		_line("ROOK", "Back wall panel's been forced open. Someone broke in through the stockroom.", "normal", "rook"),
 		_line("NORA", "Broke in? While we're standing here?", "tense", "customer"),
 		_line("ROOK", "While I was out front talking to you. They knew the layout.", "tense", "rook"),
 		_line("NORA", "What did they take?", "tense", "customer"),
@@ -586,7 +596,7 @@ func _handle_return_to_nora() -> void:
 	], false)
 	await get_tree().create_timer(0.3).timeout
 	await _level.show_outside_watcher(0.7)
-	await _dialogue.show_notice("A shadow crosses one of the side windows.", 1.2, "corrupt")
+	await _dialogue.show_notice("A shadow crosses the front glass.", 1.2, "corrupt")
 	await _dialogue.present_sequence([
 		_line("NORA", "They're still out there.", "tense", "customer"),
 		_line("ROOK", "They never left.", "corrupt", "corrupt"),
@@ -596,7 +606,7 @@ func _handle_return_to_nora() -> void:
 	], true)
 	_stage = Stage.LOCKDOWN_TALK
 	_dialogue.set_objective("Lock the front door")
-	_dialogue.set_status("Step 8/9 — register area; press E to throw the deadbolt")
+	_dialogue.set_status("Step 9/10 — register area; press E to throw the deadbolt")
 	_level.set_guide_target(_level.counter_marker)
 	_player.set_can_look(true)
 	_player.set_can_move(true)
@@ -627,6 +637,9 @@ func _handle_lockdown() -> void:
 	_dialogue.play_power_cut()
 	_level.set_power_blackout(true)
 	await _dialogue.show_notice("Everything cuts out.", 0.9, "corrupt")
+	await _dialogue.glitch_burst(0.24)
+	await _dialogue.show_notice("A shape rushes your face out of the dark.", 0.72, "corrupt")
+	await _scare_jolt(0.34)
 	await _dialogue.glitch_burst(0.35)
 	await _dialogue.show_notice("The store drops into black silence.", 1.2, "corrupt")
 	await get_tree().create_timer(0.4).timeout
@@ -663,8 +676,9 @@ func _handle_lockdown() -> void:
 		_line("ROOK", "They're testing the exits. We're running out of time.", "corrupt", "corrupt"),
 	], false)
 	_stage = Stage.POWER_OUTAGE
+	_breaker_steps_done = 0
 	_dialogue.set_objective("Restore the power")
-	_dialogue.set_status("Step 9/9 — stockroom breaker wall; red beacon during blackout")
+	_dialogue.set_status("Step 10/10 — reset breaker switches (0/3)")
 	await _dialogue.show_notice("Follow the red marker beacon to the breaker panel.", 1.25, "tense")
 	_level.set_guide_target(_level.breaker_marker)
 	_player.set_can_look(true)
@@ -674,18 +688,33 @@ func _handle_lockdown() -> void:
 func _handle_power_outage() -> void:
 	if _power_restored or not _is_near(_level.breaker_marker.global_position, 2.5):
 		return
-	_power_restored = true
 	_busy = true
 	_player.set_can_move(false)
 	_dialogue.set_prompt("")
+	var remaining := 0
+	if _level.has_method("advance_breaker_reset_step"):
+		remaining = _level.advance_breaker_reset_step()
+	_breaker_steps_done = 3 - remaining
+	_dialogue.set_status("Step 10/10 — reset breaker switches (%d/3)" % _breaker_steps_done)
+	if remaining > 0:
+		await _dialogue.show_notice("You flip switch %d/3. Two more clicks in the panel." % _breaker_steps_done, 1.0, "tense")
+		_player.set_can_move(true)
+		_busy = false
+		return
+	_power_restored = true
 	_level.clear_guide_target()
-	await _dialogue.show_notice("You slap the breaker panel. Once. Twice.", 1.4, "tense")
-	await get_tree().create_timer(0.3).timeout
-	await _dialogue.show_notice("Nothing.", 0.8, "corrupt")
-	await _dialogue.show_notice("You slam it with your bad hand.", 1.0, "tense")
+	await _dialogue.show_notice("Final switch snaps up. Power relays thud in the wall.", 1.25, "tense")
 	_level.set_power_blackout(false)
 	await _level.pulse_lights()
 	await _dialogue.show_notice("The lights stutter back on. Harsh. Buzzing.", 1.4, "tense")
+	_dialogue.set_horror_post(true)
+	_dialogue.play_blackout_sting()
+	await _dialogue.show_notice("Power SURGES. The room drops dark for a heartbeat.", 0.78, "corrupt")
+	await _scare_jolt(0.24)
+	await _level.show_outside_watcher(1.22)
+	_dialogue.play_glass_shatter()
+	await _dialogue.show_notice("A face slams up against the front glass in the dark.", 0.88, "corrupt")
+	_dialogue.set_horror_post(false)
 	_dialogue.play_break_in_hit()
 	await _scare_jolt(0.12)
 	await _dialogue.show_notice("A bang at the back door. Then silence.", 1.3, "corrupt")
@@ -700,60 +729,66 @@ func _handle_power_outage() -> void:
 	await _dialogue.present_sequence([
 		_line("ROOK", "It was me. Power's back.", "normal", "rook"),
 		_line("NORA", "Thank God. Now what?", "tense", "customer"),
-		_line("ROOK", "Now we decide. Three ways this goes. None of them involve waiting quietly.", "tense", "rook"),
+		_line("ROOK", "No more options. We run now.", "tense", "rook"),
+		_line("ROOK", "Front door. Stay on me.", "memory", "rook"),
 	], true)
 	await _dialogue.show_notice("The store feels smaller now. Every shadow has weight.", 1.8, "tense")
 	await get_tree().create_timer(0.3).timeout
-	await _dialogue.show_notice("Choose where to go.", 1.6, "memory")
-	_stage = Stage.ENDING_CHOICE
-	_level.set_ending_choice_hints_visible(true)
-	_dialogue.set_objective("FINAL CHOICE — pick one ending")
-	_dialogue.set_status(
-		"Orange tile = barricade (register)\nBlue tile = hunt (stockroom hall)\nGreen tile = run (front door)"
-	)
-	_player.set_can_look(true)
-	_player.set_can_move(true)
-	_busy = false
+	await _dialogue.show_notice("RUN. NOW.", 0.9, "corrupt")
+	_level.set_ending_choice_hints_visible(false)
+	await _resolve_ending_run()
+	return
 
 # --- ENDING CHOICE ---
 
 const ENDING_CHOICE_RADIUS := 2.2
+const _ENDING_BARRICADE := 0
+const _ENDING_HUNT := 1
+const _ENDING_RUN := 2
+
+func _nearest_ending_choice() -> int:
+	var p: Vector3 = _player.global_position
+	var entries: Array[Array] = [
+		[p.distance_to(_level.ending_choice_counter.global_position), _ENDING_BARRICADE],
+		[p.distance_to(_level.ending_choice_stockroom.global_position), _ENDING_HUNT],
+		[p.distance_to(_level.ending_choice_exit.global_position), _ENDING_RUN],
+	]
+	var close: Array[Array] = []
+	for e in entries:
+		if float(e[0]) <= ENDING_CHOICE_RADIUS:
+			close.append(e)
+	if close.is_empty():
+		return -1
+	close.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	return int(close[0][1])
 
 func _update_ending_choice_prompt() -> void:
-	var d_counter: float = _player.global_position.distance_to(_level.ending_choice_counter.global_position)
-	var d_stock: float = _player.global_position.distance_to(_level.ending_choice_stockroom.global_position)
-	var d_exit: float = _player.global_position.distance_to(_level.ending_choice_exit.global_position)
-	if d_counter <= ENDING_CHOICE_RADIUS:
-		_dialogue.set_prompt("Press E — barricade (orange tile)")
-	elif d_stock <= ENDING_CHOICE_RADIUS:
-		_dialogue.set_prompt("Press E — hunt (blue tile)")
-	elif d_exit <= ENDING_CHOICE_RADIUS:
-		_dialogue.set_prompt("Press E — run (green tile)")
-	else:
-		_dialogue.set_prompt("Walk onto a glowing floor tile and press E")
+	match _nearest_ending_choice():
+		_ENDING_BARRICADE:
+			_dialogue.set_prompt("Press E — Barricade")
+		_ENDING_HUNT:
+			_dialogue.set_prompt("Press E — Hunt")
+		_ENDING_RUN:
+			_dialogue.set_prompt("Press E — Run")
+		_:
+			_dialogue.set_prompt("Orange: barricade • Blue: hunt • Green: run — stand on a tile, press E")
 
 func _handle_ending_choice() -> void:
-	var d_counter: float = _player.global_position.distance_to(_level.ending_choice_counter.global_position)
-	var d_stock: float = _player.global_position.distance_to(_level.ending_choice_stockroom.global_position)
-	var d_exit: float = _player.global_position.distance_to(_level.ending_choice_exit.global_position)
-	if d_counter <= ENDING_CHOICE_RADIUS:
-		_busy = true
-		_dialogue.set_prompt("")
-		_level.set_ending_choice_hints_visible(false)
-		_dialogue.set_force_auto_advance(true)
-		await _resolve_ending_barricade()
-	elif d_stock <= ENDING_CHOICE_RADIUS:
-		_busy = true
-		_dialogue.set_prompt("")
-		_level.set_ending_choice_hints_visible(false)
-		_dialogue.set_force_auto_advance(true)
-		await _resolve_ending_hunt()
-	elif d_exit <= ENDING_CHOICE_RADIUS:
-		_busy = true
-		_dialogue.set_prompt("")
-		_level.set_ending_choice_hints_visible(false)
-		_dialogue.set_force_auto_advance(true)
-		await _resolve_ending_run()
+	var choice := _nearest_ending_choice()
+	if choice < 0:
+		return
+	_busy = true
+	_dialogue.set_prompt("")
+	_level.set_ending_choice_hints_visible(false)
+	_level.clear_guide_target()
+	_dialogue.set_force_auto_advance(true)
+	match choice:
+		_ENDING_BARRICADE:
+			await _resolve_ending_barricade()
+		_ENDING_HUNT:
+			await _resolve_ending_hunt()
+		_ENDING_RUN:
+			await _resolve_ending_run()
 
 # --- ENDING A: BARRICADE ---
 
@@ -783,8 +818,8 @@ func _resolve_ending_barricade() -> void:
 	await get_tree().create_timer(0.3).timeout
 	await _dialogue.present_sequence([
 		_line("ROOK", "Good. Push the second shelf sideways. Against the door frame.", "tense", "rook"),
-		_line("NORA", "Done. What about the window?", "tense", "customer"),
-		_line("ROOK", "Too high. They'd need a ladder. We block what we can.", "normal", "rook"),
+		_line("NORA", "Done. What about that back wall seam?", "tense", "customer"),
+		_line("ROOK", "Too tight to crawl clean. We block what we can.", "normal", "rook"),
 	], false)
 	await _dialogue.show_notice("The barricade isn't pretty but it's solid.", 1.4, "normal")
 
@@ -825,9 +860,9 @@ func _resolve_ending_barricade() -> void:
 		_line("ROOK", "For now.", "corrupt", "rook"),
 	], true)
 	await _level.show_window_stalker(0.75)
-	await _dialogue.show_notice("A face appears in the stockroom window. Watching.", 1.2, "corrupt")
+	await _dialogue.show_notice("A face appears at the stockroom wall seam. Watching.", 1.2, "corrupt")
 	await _dialogue.present_sequence([
-		_line("ROOK", "Don't look at the window.", "corrupt", "corrupt"),
+		_line("ROOK", "Don't look at that seam.", "corrupt", "corrupt"),
 		_line("NORA", "Why?", "tense", "customer"),
 		_line("ROOK", "Because if you look, they know you're afraid.", "tense", "rook"),
 	], false)
@@ -960,18 +995,18 @@ func _resolve_ending_hunt() -> void:
 	await _dialogue.glitch_burst(0.35)
 	_dialogue.play_footsteps()
 	await _dialogue.present_sequence([
-		_line("ROOK", "Boot prints. Two sets. They went out through the window frame.", "corrupt", "corrupt"),
+		_line("ROOK", "Boot prints. Two sets. They went out through the back service door.", "corrupt", "corrupt"),
 		_line("ROOK", "Glass on the outside. They broke in from the alley.", "tense", "rook"),
 		_line("ROOK", "Fresh scrape marks on the dumpster. They used it as a step.", "corrupt", "corrupt"),
 	], false)
-	await _dialogue.show_notice("The broken window frames the alley. Rain is coming in.", 1.4, "tense")
+	await _dialogue.show_notice("The back service door hangs open to the alley. Rain is coming in.", 1.4, "tense")
 	await _dialogue.present_sequence([
-		_line("ROOK", "I could just close this window. Board it up. Wait for Maya.", "normal", "rook"),
+		_line("ROOK", "I could just close that service door. Board it up. Wait for Maya.", "normal", "rook"),
 		_line("ROOK", "But they'll come back. People who steal morphine always come back.", "corrupt", "corrupt"),
 	], false)
 
 	# --- Climbing out ---
-	await _dialogue.show_notice("You grip the window frame with your bad hand.", 1.4, "tense")
+	await _dialogue.show_notice("You grip the service door frame with your bad hand.", 1.4, "tense")
 	_player.show_injured_hand(true)
 	await _animate_hand_focus(1.0)
 	await _dialogue.show_notice("Pain. Bright and hot. You climb anyway.", 1.2, "corrupt")
@@ -1085,134 +1120,43 @@ func _resolve_ending_run() -> void:
 
 	# --- Stalker at the window ---
 	_dialogue.play_glass_shatter()
-	await _level.show_outside_watcher(1.15)
-	await _dialogue.show_notice("A tall figure drifts past the front windows.", 1.2, "corrupt")
-	await _dialogue.glitch_burst(0.3)
+	await _dialogue.show_notice("Cracked stockroom back wall. Something watches you.", 1.0, "corrupt")
+	var win_look: Vector3 = _level.get_stockroom_window_look_point()
+	await _brief_glance_at(win_look, 0.38, deg_to_rad(-4.0))
+	await _level.show_window_stalker(1.0)
+	await _dialogue.show_notice("It jerks like it just realized you chose RUN.", 0.85, "corrupt")
+	await _dialogue.glitch_burst(0.25)
+	_dialogue.play_break_in_hit()
+	await _scare_jolt(0.18)
+	await _dialogue.show_notice("Then: BANG from the back door.", 0.85, "corrupt")
+	await _dialogue.glitch_burst(0.22)
+	await _scare_jolt(0.12)
 	await _dialogue.present_sequence([
 		_line("NORA", "Oh God. They're right there.", "tense", "customer"),
 		_line("ROOK", "I see them. Stay behind me.", "tense", "rook"),
 	], false)
 
-	# --- Unlocking and running ---
-	await _dialogue.show_notice("Your hands shake on the deadbolt.", 1.2, "tense")
+	# --- Run to the front and break out ---
+	await _dialogue.show_notice("Hands on the deadbolt. Move.", 0.75, "tense")
 	_level.unlock_front_door()
 	await _level.open_front_door()
 	_dialogue.play_door_chime()
-	await _dialogue.show_notice("The door chime sounds. It's never been louder.", 1.2, "tense")
-	await _dialogue.show_notice("Night air. Cold. Wet. Alive.", 1.2, "memory")
-	var run_start: Vector3 = _player.global_position
-	var run_mid: Vector3 = _level.ending_choice_exit.global_position + Vector3(0.0, 0.0, 0.05)
-	var run_outside: Vector3 = _level.ending_choice_exit.global_position + Vector3(0.0, 0.0, 2.1)
-	await _animate_run_in(run_start, run_mid, 0.85)
-	await _animate_run_in(run_mid, run_outside, 0.75)
-	await _dialogue.present_sequence([
-		_line("ROOK", "Rain. Of course it's raining.", "normal", "rook"),
-		_line("NORA", "My car's in the lot. Come on.", "tense", "customer"),
-	], false)
-	_dialogue.play_footsteps()
-	await _dialogue.show_notice("You run. Both of you. Across the wet asphalt.", 1.4, "tense")
-	await _scare_jolt(0.12)
+	await _dialogue.show_notice("The lock gives. Door slides open.", 0.75, "memory")
 	_dialogue.play_break_in_hit()
-	await _dialogue.show_notice("Behind you, something hits the store door. Hard.", 1.2, "corrupt")
+	await _scare_jolt(0.18)
+	await _dialogue.show_notice("BANG behind you. They're at the stockroom.", 0.9, "corrupt")
 	await _dialogue.present_sequence([
-		_line("ROOK", "Don't look back.", "corrupt", "rook"),
-		_line("NORA", "I wasn't going to!", "tense", "customer"),
-	], false)
-
-	# --- The car ---
-	await _dialogue.show_notice("Nora's car. An old sedan under a broken streetlight.", 1.4, "tense")
-	await _dialogue.present_sequence([
-		_line("NORA", "Get in. Now.", "tense", "customer"),
-		_line("ROOK", "I'm bleeding on your seats.", "normal", "rook"),
-		_line("NORA", "I don't care about the seats. GET IN.", "tense", "customer"),
+		_line("NORA", "It's open! Go!", "tense", "customer"),
+		_line("ROOK", "Move. Don't look back.", "corrupt", "rook"),
 	], true)
-	await _dialogue.fade_to_black(0.4)
-	await get_tree().create_timer(0.3).timeout
-	await _dialogue.fade_from_black(0.4)
-	await _dialogue.show_notice("The engine turns over. Headlights cut through the rain.", 1.6, "memory")
-	await _dialogue.show_notice("Tires screech. You're moving.", 1.2, "tense")
-
-	# --- Leaving the store behind ---
-	await get_tree().create_timer(0.3).timeout
-	await _dialogue.present_sequence([
-		_line("ROOK", "Six years I've worked this shift. Every night the same.", "memory", "rook"),
-		_line("ROOK", "The shelves. The register. The fluorescent hum.", "memory", "rook"),
-		_line("ROOK", "Tonight was different. Tonight I walked out.", "memory", "rook"),
-		_line("NORA", "Is that a good thing?", "memory", "customer"),
-		_line("ROOK", "Ask me tomorrow.", "normal", "rook"),
-	], true)
-	await _dialogue.show_notice("The store shrinks in the mirror. Smaller than it ever felt from inside.", 2.0, "memory")
-	await get_tree().create_timer(0.3).timeout
-	await _dialogue.present_sequence([
-		_line("NORA", "Your brother needs that kit.", "normal", "customer"),
-		_line("ROOK", "And you need to not be here when whoever broke in comes back.", "tense", "rook"),
-		_line("NORA", "Funny. You keep putting other people first.", "memory", "customer"),
-		_line("ROOK", "Force of habit.", "normal", "rook"),
-	], true)
-
-	# --- The car scene cinematic ---
-	await _car_scene_cinematic()
-
-	# --- The drive ---
-	await _dialogue.show_notice("The road stretches. Streetlights pass like slow breaths.", 2.0, "memory")
-	await _dialogue.present_sequence([
-		_line("ROOK", "What's your brother's name?", "normal", "rook"),
-		_line("NORA", "Eli. He's twenty-two. Thinks he's invincible.", "memory", "customer"),
-		_line("ROOK", "He's lucky to have you.", "normal", "rook"),
-		_line("NORA", "He's lucky you had saline on that shelf.", "memory", "customer"),
-	], true)
-	await _dialogue.present_sequence([
-		_line("NORA", "What about you? Anyone waiting?", "memory", "customer"),
-		_line("ROOK", "No.", "normal", "rook"),
-		_line("NORA", "No one?", "memory", "customer"),
-		_line("ROOK", "Maya. But she waits for deliveries, not people.", "memory", "rook"),
-	], true)
-	await _dialogue.show_notice("You watch the neighborhoods slide by. Familiar streets made strange by speed.", 1.8, "memory")
-
-	# --- Arriving at hospital ---
-	await _dialogue.fade_to_black(0.5)
-	await get_tree().create_timer(0.5).timeout
-	await _dialogue.show_notice("3:47 AM", 1.6, "memory")
-	await _dialogue.fade_from_black(0.6)
-	await _dialogue.show_notice("The hospital sign glows through the windshield. St. Amos.", 1.8, "memory")
-	await _dialogue.present_sequence([
-		_line("NORA", "We're here. Can you walk?", "tense", "customer"),
-		_line("ROOK", "I've been walking on worse.", "normal", "rook"),
-		_line("NORA", "Come inside. Let them look at your hand too.", "tense", "customer"),
-		_line("ROOK", "I'm fine.", "normal", "rook"),
-		_line("NORA", "You're not fine. You haven't been fine since I walked into that store.", "memory", "customer"),
-		_line("ROOK", "...", "normal", "rook"),
-		_line("ROOK", "Yeah. Maybe it's time someone looked at it.", "memory", "rook"),
-	], true)
-
-	# --- Inside the hospital ---
-	await _dialogue.fade_to_black(0.5)
-	await get_tree().create_timer(0.4).timeout
-	await _dialogue.show_notice("The hospital lobby. White light. Antiseptic smell.", 1.6, "memory")
-	await _dialogue.fade_from_black(0.5)
-	await _dialogue.present_sequence([
-		_line("NORA", "Eli! Eli, I'm here.", "tense", "customer"),
-	], false)
-	await _dialogue.show_notice("A young man with bandaged hands looks up from a plastic chair.", 1.6, "memory")
-	await _dialogue.present_sequence([
-		_line("NORA", "I brought the kit. And a friend.", "memory", "customer"),
-		_line("ROOK", "We're not friends.", "normal", "rook"),
-		_line("NORA", "Sure.", "memory", "customer"),
-	], false)
-	await _dialogue.show_notice("A nurse takes the trauma kit. Another one looks at your hand.", 1.6, "memory")
-	await _dialogue.show_notice("For the first time in months, someone touches the wound gently.", 1.6, "memory")
-	await _dialogue.present_sequence([
-		_line("ROOK", "I don't know what comes next.", "memory", "rook"),
-		_line("ROOK", "Maya will find the store. The mess. The broken window. The empty morphine shelf.", "memory", "rook"),
-		_line("ROOK", "She'll be furious. She'll be right.", "memory", "rook"),
-		_line("ROOK", "But I'm sitting in a hospital with clean gauze on my hand and someone who said 'come inside' like it was the simplest thing in the world.", "memory", "rook"),
-		_line("ROOK", "Maybe it is.", "memory", "rook"),
-	], false)
-	await _dialogue.show_notice("Outside, the rain is easing. First light is still an hour away.", 2.0, "memory")
-	await _dialogue.show_notice("But it's coming.", 1.4, "memory")
-	await _ending_cinematic("ENDING C: NIGHT RUN",
-		"Rook left the store. Maya will find the mess at sunrise.\nBut Nora's brother will live. And so will Rook.\nSometimes the brave thing is walking away.",
-		"ENDING C — NIGHT RUN")
+	await _dialogue.show_notice("You shoulder the door and force it open together.", 0.9, "tense")
+	await _dialogue.fade_to_black(0.45)
+	await get_tree().create_timer(0.25).timeout
+	await _dialogue.fade_from_black(0.45)
+	await _dialogue.show_notice("Rain. Streetlight. You made it outside.", 1.1, "memory")
+	await _ending_cinematic("ENDING: RUN",
+		"Rook and Nora break out before the store closes in.\nFor once, survival means leaving.",
+		"ENDING — RUN")
 
 # --- UTILITY ---
 
@@ -1302,23 +1246,33 @@ func _scare_jolt(duration: float) -> void:
 		await get_tree().process_frame
 	_player.set_camera_roll(0.0)
 
-func _animate_run_in(start: Vector3, finish: Vector3, duration: float) -> void:
+func _brief_glance_at(target: Vector3, duration: float, pitch := deg_to_rad(-3.0)) -> void:
+	var elapsed := 0.0
+	while elapsed < duration:
+		var t := clampf(elapsed / duration, 0.0, 1.0)
+		_face_target(target, pitch, t)
+		elapsed += get_process_delta_time()
+		await get_tree().process_frame
+
+func _animate_run_in(start: Vector3, finish: Vector3, duration: float, yaw_base: float) -> void:
+	var start_yaw: float = _player.rotation.y
 	var elapsed := 0.0
 	while elapsed < duration:
 		var t := clampf(elapsed / duration, 0.0, 1.0)
 		var eased := 1.0 - pow(1.0 - t, 2.2)
 		var stride := sin(t * TAU * 2.4)
+		var yaw_mix: float = lerp_angle(start_yaw, yaw_base, eased)
 		_player.global_position = start.lerp(finish, eased)
 		_player.set_view_model_pose(
 			Vector3(0.04 + stride * 0.004, -0.08 + abs(stride) * 0.004, -0.01),
 			Vector3(stride * 0.008, 0.0, stride * 0.01)
 		)
-		_player.set_cutscene_look(0.0, deg_to_rad(2.0 + stride * 0.3), deg_to_rad(stride * 0.2))
+		_player.set_cutscene_look(yaw_mix, deg_to_rad(2.0 + stride * 0.3), deg_to_rad(stride * 0.2))
 		elapsed += get_process_delta_time()
 		await get_tree().process_frame
 	_player.global_position = finish
 	_player.reset_view_model_pose()
-	_player.set_cutscene_look(0.0, deg_to_rad(2.0), 0.0)
+	_player.set_cutscene_look(yaw_base, deg_to_rad(2.0), 0.0)
 
 func _animate_hand_focus(duration: float, yaw_base := 0.0) -> void:
 	var elapsed := 0.0
@@ -1376,6 +1330,8 @@ func _ending_cinematic(title: String, summary: String, status_text: String) -> v
 	await _dialogue.glitch_burst(0.55)
 	_dialogue.play_glass_shatter()
 	await _level.show_outside_watcher(0.95)
+	await _dialogue.show_notice("The lights dip again. A face is inches from the glass.", 0.8, "corrupt")
+	await _scare_jolt(0.3)
 	await _dialogue.show_notice("A silhouette watches from the glass. Then it's gone.", 1.25, "corrupt")
 
 	# Slow fade to black
@@ -1434,34 +1390,61 @@ func _ending_cinematic(title: String, summary: String, status_text: String) -> v
 	_dialogue.show_hud(true)
 	_busy = false
 
+func _try_pickup_sword() -> bool:
+	if _sword_acquired:
+		return false
+	if _level == null or _level.sword_marker == null:
+		return false
+	if not _is_near(_level.sword_marker.global_position, 3.6):
+		return false
+	_busy = true
+	_player.set_can_move(false)
+	_dialogue.set_prompt("")
+	await _level.pickup_easter_sword()
+	if _player.has_method("give_sword"):
+		_player.give_sword()
+	_sword_acquired = true
+	await _dialogue.show_notice("EASTER EGG: You found a stockroom sword.", 1.1, "memory")
+	await _dialogue.show_notice("Left-click to swing. Cut trees and smash props.", 1.1, "tense")
+	_player.set_can_move(true)
+	_busy = false
+	return true
+
+func _on_sword_swung(origin: Vector3, direction: Vector3) -> void:
+	if _level == null or not _level.has_method("try_sword_hit"):
+		return
+	var hit: bool = _level.try_sword_hit(origin, direction)
+	if hit and _dialogue != null:
+		_dialogue.play_break_in_hit()
+
 func _car_scene_cinematic() -> void:
 	_player.set_can_move(false)
 	_player.set_can_look(false)
-	await _dialogue.fade_to_black(0.8)
-	await get_tree().create_timer(0.6).timeout
-	await _dialogue.show_notice("You lean back into the passenger seat.\nStreetlights roll past like slow heartbeats.", 2.5, "memory")
-	await _dialogue.show_notice("The engine hums. The rain drums on the roof.\nFor the first time tonight, you exhale.", 2.5, "memory")
+	# Shortened so the RUN ending stays fast and impactful.
+	await _dialogue.fade_to_black(0.45)
+	await get_tree().create_timer(0.25).timeout
+	await _dialogue.show_notice("Streetlights smear across the windshield.", 1.25, "memory")
+	await _dialogue.show_notice("Engine hum. Rain on metal.", 1.15, "memory")
 	# Gentle camera sway to simulate riding in a car
 	var sway_elapsed := 0.0
-	var sway_dur := 4.0
+	var sway_dur := 1.6
 	await _dialogue.fade_from_black(0.6)
 	while sway_elapsed < sway_dur:
 		var t := clampf(sway_elapsed / sway_dur, 0.0, 1.0)
-		var roll := sin(t * TAU * 1.5) * 1.2
-		var pitch := 3.0 + sin(t * PI * 2.0) * 2.0
+		var roll := sin(t * TAU * 1.8) * 1.0
+		var pitch := 2.5 + sin(t * PI * 2.0) * 1.5
 		_player.set_cutscene_look(0.0, deg_to_rad(pitch), deg_to_rad(roll))
 		sway_elapsed += get_process_delta_time()
 		await get_tree().process_frame
 	_player.set_camera_roll(0.0)
 	await _dialogue.present_sequence([
-		_line("NORA", "You awake?", "memory", "customer"),
-		_line("ROOK", "Barely.", "normal", "rook"),
-		_line("NORA", "Good. Stay that way.", "memory", "customer"),
+		_line("NORA", "You awake?", "memory", "customer", 0.55),
+		_line("ROOK", "Barely.", "normal", "rook", 0.45),
 	], false)
-	await _dialogue.show_notice("The hospital parking lot appears through the rain.", 2.0, "memory")
-	await _dialogue.fade_to_black(0.5)
-	await get_tree().create_timer(0.3).timeout
-	await _dialogue.fade_from_black(0.5)
+	await _dialogue.show_notice("Hospital lights burn through rain.", 1.0, "memory")
+	await _dialogue.fade_to_black(0.35)
+	await get_tree().create_timer(0.18).timeout
+	await _dialogue.fade_from_black(0.35)
 
 func _line(speaker: String, text: String, effect := "normal", bleep := "rook", hold := 0.82, speed := 0.0) -> Dictionary:
 	var line := {

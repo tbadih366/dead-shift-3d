@@ -1,0 +1,51 @@
+# Validates the Godot project headlessly: import pass, resource checks, short boot.
+# Requires Godot version to stay aligned with project.godot config/features.
+
+name: ci
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.6.2"
+  GODOT_DISABLE_LEAK_CHECKS: "1"
+
+jobs:
+  godot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Godot
+        run: |
+          set -euo pipefail
+          VER="${GODOT_VERSION}"
+          URL="https://github.com/godotengine/godot-builds/releases/download/${VER}-stable/Godot_v${VER}-stable_linux.x86_64.zip"
+          curl -fsSL "$URL" -o godot_linux.zip
+          unzip -q godot_linux.zip
+          chmod +x Godot_v${VER}-stable_linux.x86_64
+          echo "GODOT_BIN=$(pwd)/Godot_v${VER}-stable_linux.x86_64" >> "$GITHUB_ENV"
+
+      - name: Import project (headless)
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . --import --quit
+
+      - name: Resource / scene validate (-s)
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . -s res://tools/ci_validate.gd
+
+      - name: Smoke boot (main scene from project.godot)
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . \
+            --display-driver headless --audio-driver Dummy \
+            --quit-after 240

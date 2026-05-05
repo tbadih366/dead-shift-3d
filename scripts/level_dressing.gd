@@ -20,6 +20,7 @@ const NATURE_OBJ_BASE := "res://assets/models/kenney_nature-kit/Models/OBJ forma
 
 var stocking_marker: Node3D
 var stockroom_marker: Node3D
+var stockroom_door_marker: Node3D
 var counter_marker: Node3D
 var customer_target: Node3D
 var customer_spawn_a: Node3D
@@ -36,6 +37,7 @@ var stock_clue_marker_a: Node3D
 var stock_clue_marker_b: Node3D
 var stock_clue_marker_c: Node3D
 var breaker_marker: Node3D
+var sword_marker: Node3D
 var flicker_lights: Array[OmniLight3D] = []
 var stockroom_door: Node3D
 var _stockroom_door_closed_pos := Vector3.ZERO
@@ -65,6 +67,21 @@ var _rain_particles: GPUParticles3D
 var _blackout_amb_tick := 0.0
 var _blackout_rng := RandomNumberGenerator.new()
 var _stalker_active := false
+var _stockroom_window_center := Vector3.ZERO
+var _breaker_panel_door: MeshInstance3D
+var _breaker_switches: Array[MeshInstance3D] = []
+var _breaker_reset_index := 0
+var easter_sword_pickup: Node3D
+var _easter_sword_taken := false
+var _breakable_nodes: Array[Node3D] = []
+var _viz_overlay_root: Node3D
+var _viz_enabled := false
+
+func get_stockroom_window_look_point() -> Vector3:
+	# Eye-height point on the stockroom window plane for cutscene glances.
+	if _stockroom_window_center == Vector3.ZERO:
+		return Vector3(5.05, 1.55, -9.34)
+	return _stockroom_window_center + Vector3(0.0, 0.42, 0.0)
 
 func _ready() -> void:
 	_build_starfield()
@@ -89,6 +106,7 @@ func _ready() -> void:
 	_build_stockroom_atmosphere()
 	_build_markers()
 	_build_stockroom_clue_visuals()
+	_build_easter_egg_sword()
 	_build_guide_beacon()
 
 func _process(delta: float) -> void:
@@ -112,6 +130,12 @@ func _process(delta: float) -> void:
 	if _window_stalker != null and not _stalker_active and _window_stalker.visible:
 		_window_stalker.visible = false
 		_window_stalker.scale = Vector3.ONE
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key_event := event as InputEventKey
+		if key_event.keycode == KEY_F9:
+			_toggle_runtime_visualizer()
 
 # ─── TEXTURE LOADING ───
 
@@ -204,7 +228,7 @@ func _door_frame_mat() -> StandardMaterial3D:
 func _outside_void_mat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(0.014, 0.016, 0.024)
+	m.albedo_color = Color(0.045, 0.05, 0.065)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	return m
 
@@ -449,30 +473,24 @@ func _side_wall_z_bounds() -> Vector2:
 	return Vector2(-span * 0.5, span * 0.5)
 
 func _build_pierced_side_walls() -> void:
-	_pierce_piece_idx = 0
-	var z_pair := _side_wall_z_bounds()
-	var z_lo: float = z_pair.x
-	var z_hi: float = z_pair.y
-	var y_lo := 0.0
-	var y_hi := WALL_H
-	# Keep side walls but make openings larger so vertical black columns do not dominate.
-	var hole_half_z := 1.42
-	var hole_half_y := 0.96
-	var holes_r: Array = [
-		{"z": 5.2, "y": 1.72, "zh": hole_half_z, "yh": hole_half_y},
-		{"z": 2.2, "y": 1.72, "zh": hole_half_z, "yh": hole_half_y},
-		{"z": -0.8, "y": 1.72, "zh": hole_half_z, "yh": hole_half_y},
-		{"z": -4.0, "y": 1.72, "zh": hole_half_z, "yh": hole_half_y},
-	]
-	var holes_l: Array = [
-		{"z": 4.2, "y": 1.72, "zh": hole_half_z, "yh": hole_half_y},
-		{"z": 1.2, "y": 1.72, "zh": hole_half_z, "yh": hole_half_y},
-		{"z": -1.6, "y": 1.72, "zh": hole_half_z, "yh": hole_half_y},
-		{"z": -3.8, "y": 1.72, "zh": hole_half_z, "yh": hole_half_y},
-	]
-	var side_wall_mat := _accent_wall_mat()
-	_add_pierced_wall_sheet_z_y("RW", STORE_W * 0.5, WALL_THICK, z_lo, z_hi, y_lo, y_hi, holes_r, side_wall_mat)
-	_add_pierced_wall_sheet_z_y("LW", -STORE_W * 0.5, WALL_THICK, z_lo, z_hi, y_lo, y_hi, holes_l, side_wall_mat)
+	# Side walls are pierced where windows exist so glass actually looks outside.
+	var right_holes: Array = []
+	for zc in [4.6, 1.8, -1.2]:
+		right_holes.append({"z": zc, "y": 1.72, "zh": 1.12, "yh": 0.78})
+	var left_holes: Array = []
+	for zc in [3.8, 1.0, -2.0]:
+		left_holes.append({"z": zc, "y": 1.72, "zh": 1.12, "yh": 0.78})
+	var side_bounds := _side_wall_z_bounds()
+	_add_pierced_wall_sheet_z_y(
+		"RightWall", STORE_W * 0.5, WALL_THICK,
+		side_bounds.x, side_bounds.y, 0.0, WALL_H,
+		right_holes, _accent_wall_mat()
+	)
+	_add_pierced_wall_sheet_z_y(
+		"LeftWall", -STORE_W * 0.5, WALL_THICK,
+		side_bounds.x, side_bounds.y, 0.0, WALL_H,
+		left_holes, _accent_wall_mat()
+	)
 
 func _place_model(base: String, filename: String, pos: Vector3, rot_y := 0.0, scl := 1.0, ground_snap := true) -> Node3D:
 	var res := _load_glb(base, filename)
@@ -507,6 +525,13 @@ func _place_model(base: String, filename: String, pos: Vector3, rot_y := 0.0, sc
 			_snap_node_min_y(mesh_inst, pos.y)
 		add_child(mesh_inst)
 		return mesh_inst
+	return null
+
+func _place_model_from_candidates(base: String, filenames: Array[String], pos: Vector3, rot_y := 0.0, scl := 1.0, ground_snap := true) -> Node3D:
+	for name in filenames:
+		var placed := _place_model(base, name, pos, rot_y, scl, ground_snap)
+		if placed != null:
+			return placed
 	return null
 
 func _paired_model_base(base: String) -> String:
@@ -776,10 +801,16 @@ func _build_shell() -> void:
 	_add_box("Floor", Vector3(STORE_W, 0.2, STORE_D), Vector3(0, -0.1, 0), _floor_mat())
 	_add_box("Ceiling", Vector3(STORE_W, 0.16, STORE_D), Vector3(0, WALL_H, 0), _ceiling_mat())
 
-	# Split back wall to leave a real broken-window opening for stockroom reveal.
-	_add_box("BackWallLeft", Vector3(11.4, WALL_H, 0.22), Vector3(-1.5, WALL_H * 0.5, -STORE_D * 0.5), _wall_mat())
-	_add_box("BackWallRight", Vector3(1.4, WALL_H, 0.22), Vector3(6.5, WALL_H * 0.5, -STORE_D * 0.5), _wall_mat())
-	# Left/right walls + their liners are pierced with real window holes (see _build_pierced_side_walls).
+	# Single back wall with one stockroom window cutout.
+	var back_holes: Array = [
+		{"x": 5.0, "y": 1.62, "xh": 0.82, "yh": 0.76},
+	]
+	_add_pierced_wall_sheet_x_y(
+		"BackWall", -STORE_D * 0.5, WALL_THICK,
+		-STORE_W * 0.5, STORE_W * 0.5, 0.0, WALL_H,
+		back_holes, _wall_mat()
+	)
+	# Left/right walls are pierced in _build_pierced_side_walls.
 	# Front facade wall is pierced in _build_storefront so display windows are openings, not decals on brick.
 
 	var door_gap := 1.6
@@ -852,8 +883,8 @@ func _build_storefront() -> void:
 	_front_door_closed_pos = front_door_glass.position
 	var glass_mat := StandardMaterial3D.new()
 	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass_mat.albedo_color = Color(0.55, 0.65, 0.72, 0.25)
-	glass_mat.roughness = 0.1
+	glass_mat.albedo_color = Color(0.86, 0.9, 0.96, 0.08)
+	glass_mat.roughness = 0.05
 	glass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	front_door_glass.material_override = glass_mat
 	add_child(front_door_glass)
@@ -964,6 +995,10 @@ func _build_perimeter_exterior() -> void:
 	_add_box("StreetLoopBack", Vector3(near_w * 2.0, 0.1, tight_b), Vector3(0.0, tight_y, -near_d - tight_b * 0.5), _asphalt_mat())
 	_add_box("StreetLoopLeft", Vector3(tight_b, 0.1, near_d * 2.0), Vector3(-near_w - tight_b * 0.5, tight_y, 0.0), _asphalt_mat())
 	_add_box("StreetLoopRight", Vector3(tight_b, 0.1, near_d * 2.0), Vector3(near_w + tight_b * 0.5, tight_y, 0.0), _asphalt_mat())
+	# Infinite-ground illusion: layered far slabs so the world never hard-ends.
+	_add_box("FarGroundA", Vector3(220.0, 0.2, 220.0), Vector3(0.0, y_road - 0.03, 0.0), _asphalt_mat())
+	_add_box("FarGroundB", Vector3(340.0, 0.2, 340.0), Vector3(0.0, y_road - 0.055, 0.0), _outside_void_mat())
+	_add_box("FarGroundC", Vector3(520.0, 0.2, 520.0), Vector3(0.0, y_road - 0.08, 0.0), _outside_void_mat())
 
 	_add_tree_ring(0.0, 2.2, 15.5, 14, 2.0)
 	_add_tree_ring(0.0, 0.0, 22.5, 20, 16.0)
@@ -973,9 +1008,9 @@ func _build_perimeter_exterior() -> void:
 	_add_tree_ring(0.0, -2.2, 52.0, 42, 133.0)
 	_add_tree_ring(0.0, -2.8, 61.0, 50, 167.0)
 	_add_tree_ring(0.0, -3.6, 72.0, 62, 211.0)
-	_add_distance_haze_band(38.0, 6.5, Color(0.02, 0.03, 0.05, 0.12))
-	_add_distance_haze_band(52.0, 7.4, Color(0.03, 0.04, 0.06, 0.2))
-	_add_distance_haze_band(66.0, 9.0, Color(0.02, 0.03, 0.05, 0.28))
+	_add_tree_ring(0.0, -4.8, 86.0, 78, 271.0)
+	_add_tree_ring(0.0, -6.2, 102.0, 92, 341.0)
+	# Removed alpha haze rings: they could sort through window sightlines as dark panels.
 
 func _build_parking_lot() -> void:
 	var y_park := -0.102
@@ -986,9 +1021,15 @@ func _build_parking_lot() -> void:
 		var sx := -6.0 + float(spot) * 2.4
 		_add_box("PLine_%d" % spot, Vector3(0.06, 0.018, 3.0), Vector3(sx, y_park + 0.058, z_pk), _make_paint(Color(0.85, 0.75, 0.2)))
 	# Use real installed car-kit assets so the lot reads like an actual place.
-	var car_a := _place_model(CAR_BASE, "sedan.obj", Vector3(-5.4, 0.0, FRONT_Z + 5.45), 184.0, 1.02)
-	var car_b := _place_model(CAR_BASE, "suv.obj", Vector3(1.8, 0.0, FRONT_Z + 5.65), 172.0, 1.02)
-	var car_c := _place_model(CAR_BASE, "taxi.obj", Vector3(5.6, 0.0, FRONT_Z + 5.5), 198.0, 1.0)
+	var car_a := _place_model_from_candidates(CAR_BASE, ["sedan-sports.obj", "sedan.obj"], Vector3(-5.4, 0.0, FRONT_Z + 5.45), 184.0, 1.02)
+	var car_b := _place_model_from_candidates(CAR_BASE, ["suv-luxury.obj", "suv.obj"], Vector3(1.8, 0.0, FRONT_Z + 5.65), 172.0, 1.02)
+	var car_c := _place_model_from_candidates(CAR_BASE, ["taxi.obj", "hatchback.obj", "sedan.obj"], Vector3(5.6, 0.0, FRONT_Z + 5.5), 198.0, 1.0)
+	if car_a != null:
+		_snap_node_min_y(car_a, 0.0)
+	if car_b != null:
+		_snap_node_min_y(car_b, 0.0)
+	if car_c != null:
+		_snap_node_min_y(car_c, 0.0)
 
 func _silhouette_mat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -1143,7 +1184,8 @@ func _build_trauma_kit() -> void:
 	var kit_mesh := BoxMesh.new()
 	kit_mesh.size = Vector3(0.38, 0.14, 0.24)
 	trauma_kit_mesh.mesh = kit_mesh
-	trauma_kit_mesh.position = Vector3(-0.8, COUNTER_Y * 0.35, 4.85)
+	# Keep the kit visibly on the counter so the objective reads correctly.
+	trauma_kit_mesh.position = Vector3(-0.8, COUNTER_Y + 0.08, 4.85)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.72, 0.15, 0.12)
 	mat.roughness = 0.75
@@ -1162,16 +1204,13 @@ func _build_aisles() -> void:
 	_add_wall_rack("RightRack", Vector3(STORE_W * 0.5 - 0.45, 0.0, -6.6), 2.2, true, 160)
 
 func _build_side_windows() -> void:
-	# Always use clean procedural windows; some imported wallWindow models read like black doors.
+	# Side windows line up with pierced side-wall openings.
 	var inner_r := _wall_inner_x_right()
 	var inner_l := _wall_inner_x_left()
-	for win_z in [5.2, 2.2, -0.8]:
-		_add_side_window(Vector3(inner_r - 0.03, 1.72, win_z), Vector2(2.35, 1.58))
-	for win_z in [4.2, 1.2, -1.6]:
-		_add_side_window(Vector3(inner_l + 0.03, 1.72, win_z), Vector2(2.35, 1.58))
-	# Large anchor windows so both side walls clearly read as having windows.
-	_add_side_window(Vector3(inner_r - 0.03, 1.72, -4.0), Vector2(2.35, 1.58))
-	_add_side_window(Vector3(inner_l + 0.03, 1.72, -3.8), Vector2(2.35, 1.58))
+	for win_z in [4.6, 1.8, -1.2]:
+		_add_side_window(Vector3(inner_r - 0.03, 1.72, win_z), Vector2(2.2, 1.5))
+	for win_z in [3.8, 1.0, -2.0]:
+		_add_side_window(Vector3(inner_l + 0.03, 1.72, win_z), Vector2(2.2, 1.5))
 
 # ─── COOLERS (back wall) ───
 
@@ -1212,10 +1251,12 @@ func _build_coolers() -> void:
 		door.position = Vector3(x, 1.02, -STORE_D * 0.5 + 1.32)
 		var door_mat := StandardMaterial3D.new()
 		door_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		door_mat.albedo_color = Color(0.62, 0.74, 0.86, 0.2)
-		door_mat.roughness = 0.06
-		door_mat.metallic = 0.12
+		door_mat.albedo_color = Color(0.76, 0.86, 0.94, 0.2)
+		door_mat.roughness = 0.04
+		door_mat.metallic = 0.05
 		door_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		door_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		door_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_PRE_PASS
 		door.material_override = door_mat
 		add_child(door)
 		_add_box("CoolerDoorFrame_%d" % i, Vector3(1.06, 2.08, 0.03), Vector3(x, 1.04, -STORE_D * 0.5 + 1.34), _dark_metal_mat())
@@ -1239,7 +1280,9 @@ func restock_burn_care_display() -> void:
 		var y := 0.62
 		var x := -0.02
 		var item := restock_items[i]
-		_place_model(FOOD_OBJ_BASE, item, Vector3(x, y, z), 90.0 + float((i * 11) % 23), 0.7)
+		var placed := _place_model(FOOD_OBJ_BASE, item, Vector3(x, y, z), 90.0 + float((i * 11) % 23), 0.7)
+		if placed != null:
+			_snap_node_min_y(placed, y)
 	_add_decal(Vector3(-0.02, 0.62, -1.96), Vector2(0.42, 0.1), Color(0.95, 0.95, 0.95, 0.24), Vector3(-90, 0, 0))
 
 func _restock_back_counter_shelf() -> void:
@@ -1256,6 +1299,8 @@ func _restock_back_counter_shelf() -> void:
 			var item := shelf_items[idx % shelf_items.size()]
 			var p := Vector3(-0.75 + float(col) * 0.48, 0.42 + float(row) * 0.58, 4.12)
 			var placed := _place_model(FOOD_OBJ_BASE, item, p, float(17 * idx % 360), 0.72 + float(idx % 2) * 0.05)
+			if placed != null:
+				_snap_node_min_y(placed, p.y)
 			if placed == null:
 				_add_visual_box(
 					"BackShelfFill_%d_%d" % [row, col],
@@ -1267,149 +1312,50 @@ func _restock_back_counter_shelf() -> void:
 # ─── STOCKROOM ───
 
 func _build_stockroom() -> void:
-	# Split divider into two segments so the stockroom doorway is truly open when door slides.
+	# Re-open a clean stockroom entrance with a wide pass-through.
 	_add_box("StockDividerLeft", Vector3(0.95, WALL_H, 0.22), Vector3(1.35, WALL_H * 0.5, -5.5), _wall_mat())
 	_add_box("StockDividerRight", Vector3(3.3, WALL_H, 0.22), Vector3(4.62, WALL_H * 0.5, -5.5), _wall_mat())
 	_add_box("StockLeftWall", Vector3(0.22, WALL_H, 4.0), Vector3(0.85, WALL_H * 0.5, -7.3), _wall_mat())
 	_add_box("StockRightWall", Vector3(0.22, WALL_H, 4.0), Vector3(6.15, WALL_H * 0.5, -7.3), _wall_mat())
 	_add_box("StockCeiling", Vector3(5.5, 0.14, 4.0), Vector3(3.5, WALL_H, -7.3), _ceiling_mat())
-
-	stockroom_door = _add_box("StockDoor", Vector3(1.2, 2.4, 0.1), Vector3(2.5, 1.2, -5.38), _make_door_mat())
-	_stockroom_door_closed_pos = stockroom_door.position
-	# Keep collision narrower so progression can't be soft-locked by clipping around the frame.
-	_stockroom_door_blocker = _add_collision_box("StockDoorBlock", Vector3(0.9, 2.3, 0.16), Vector3(2.5, 1.15, -5.38))
-
+	stockroom_door = null
+	_stockroom_door_blocker = null
 	_add_box("StockDoorFrame_L", Vector3(0.08, 2.5, 0.08), Vector3(1.85, 1.25, -5.38), _dark_metal_mat())
 	_add_box("StockDoorFrame_R", Vector3(0.08, 2.5, 0.08), Vector3(3.15, 1.25, -5.38), _dark_metal_mat())
-	_add_box("StockDoorHandle", Vector3(0.04, 0.2, 0.03), Vector3(2.0, 1.1, -5.425), _dark_metal_mat())
 	_add_box("StockDoorLintel", Vector3(1.34, 0.09, 0.09), Vector3(2.5, 2.45, -5.38), _door_frame_mat())
+	# Build an actual sliding stockroom door so the "open door" objective has a real state change.
+	var stock_door := MeshInstance3D.new()
+	stock_door.name = "StockDoor"
+	var stock_door_mesh := BoxMesh.new()
+	stock_door_mesh.size = Vector3(1.22, 2.22, 0.07)
+	stock_door.mesh = stock_door_mesh
+	stock_door.position = Vector3(2.5, 1.11, -5.42)
+	_stockroom_door_closed_pos = stock_door.position
+	var stock_door_mat := StandardMaterial3D.new()
+	stock_door_mat.albedo_color = Color(0.32, 0.35, 0.4)
+	stock_door_mat.roughness = 0.42
+	stock_door_mat.metallic = 0.34
+	stock_door_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	stock_door.material_override = stock_door_mat
+	add_child(stock_door)
+	stockroom_door = stock_door
+	_stockroom_door_opened = false
+	_stockroom_door_blocker = _add_collision_box("StockDoorBlocker", Vector3(1.22, 2.2, 0.14), _stockroom_door_closed_pos)
 
-	# Rebuild back-wall patch as a true, clearly horizontal stockroom window opening.
-	var win_x := 3.5
-	var z_back := -STORE_D * 0.5
-	var win_w := 2.18
-	var win_h := 1.08
-	var win_y := 1.6
-	var sill_h := 0.98
-	_add_box("StockBackWinBottom", Vector3(win_w + 0.18, sill_h, 0.22), Vector3(win_x, sill_h * 0.5, z_back), _wall_mat())
-	_add_box("StockBackWinTop", Vector3(win_w + 0.18, WALL_H - (win_y + win_h * 0.5), 0.22), Vector3(win_x, (WALL_H + (win_y + win_h * 0.5)) * 0.5, z_back), _wall_mat())
-	_add_box("StockBackWinLeft", Vector3(0.1, win_h, 0.22), Vector3(win_x - win_w * 0.5 - 0.05, win_y, z_back), _wall_mat())
-	_add_box("StockBackWinRight", Vector3(0.1, win_h, 0.22), Vector3(win_x + win_w * 0.5 + 0.05, win_y, z_back), _wall_mat())
+	# Keep stockroom flush using the shell back wall only; add actual back window glass/frame.
+	var z_glass := _wall_inner_z_back() + 0.035
+	_stockroom_window_center = Vector3(5.0, 1.62, z_glass)
+	_add_window(_stockroom_window_center, Vector2(1.6, 1.45))
+	_add_window_frame(_stockroom_window_center + Vector3(0.0, 0.0, -0.05), Vector2(1.72, 1.56))
 
-	var z_win := _wall_inner_z_back() + 0.03
-	var stock_win_frame := Vector3(win_x, win_y, z_win + 0.02)
-	_add_box("StockWindowFrameTop", Vector3(win_w + 0.08, 0.05, 0.05), stock_win_frame + Vector3(0.0, win_h * 0.5 + 0.03, 0.0), _dark_metal_mat())
-	_add_box("StockWindowFrameBottom", Vector3(win_w + 0.08, 0.05, 0.05), stock_win_frame + Vector3(0.0, -win_h * 0.5 - 0.03, 0.0), _dark_metal_mat())
-	_add_box("StockWindowFrameLeft", Vector3(0.05, win_h + 0.06, 0.05), stock_win_frame + Vector3(-win_w * 0.5 - 0.03, 0.0, 0.0), _dark_metal_mat())
-	_add_box("StockWindowFrameRight", Vector3(0.05, win_h + 0.06, 0.05), stock_win_frame + Vector3(win_w * 0.5 + 0.03, 0.0, 0.0), _dark_metal_mat())
-	var opening := MeshInstance3D.new()
-	var opening_mesh := BoxMesh.new()
-	opening_mesh.size = Vector3(win_w - 0.12, win_h - 0.08, 0.012)
-	opening.mesh = opening_mesh
-	opening.position = Vector3(win_x, win_y, z_win)
-	var opening_mat := StandardMaterial3D.new()
-	opening_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	opening_mat.albedo_color = Color(0.72, 0.84, 0.96, 0.14)
-	opening_mat.roughness = 0.1
-	opening_mat.emission_enabled = true
-	opening_mat.emission = Color(0.1, 0.16, 0.22)
-	opening_mat.emission_energy_multiplier = 0.16
-	opening_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	opening_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	opening.material_override = opening_mat
-	add_child(opening)
-	# Add layered depth cards outside the stockroom window so it reads with parallax,
-	# not a flat dark slab.
-	var depth_a := MeshInstance3D.new()
-	var depth_mesh_a := PlaneMesh.new()
-	depth_mesh_a.size = Vector2(2.1, 1.15)
-	depth_a.mesh = depth_mesh_a
-	depth_a.position = Vector3(win_x + 0.16, 1.58, z_back - 1.35)
-	depth_a.rotation_degrees = Vector3(0.0, 180.0, 0.0)
-	var depth_mat_a := StandardMaterial3D.new()
-	depth_mat_a.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	depth_mat_a.albedo_color = Color(0.08, 0.1, 0.14, 0.34)
-	depth_mat_a.roughness = 0.96
-	depth_mat_a.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	depth_mat_a.cull_mode = BaseMaterial3D.CULL_DISABLED
-	depth_a.material_override = depth_mat_a
-	add_child(depth_a)
-	var depth_b := MeshInstance3D.new()
-	var depth_mesh_b := PlaneMesh.new()
-	depth_mesh_b.size = Vector2(2.7, 1.35)
-	depth_b.mesh = depth_mesh_b
-	depth_b.position = Vector3(win_x - 0.28, 1.48, z_back - 2.55)
-	depth_b.rotation_degrees = Vector3(0.0, 180.0, 0.0)
-	var depth_mat_b := StandardMaterial3D.new()
-	depth_mat_b.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	depth_mat_b.albedo_color = Color(0.08, 0.1, 0.14, 0.3)
-	depth_mat_b.roughness = 0.98
-	depth_mat_b.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	depth_mat_b.cull_mode = BaseMaterial3D.CULL_DISABLED
-	depth_b.material_override = depth_mat_b
-	add_child(depth_b)
-	var depth_c := MeshInstance3D.new()
-	var depth_mesh_c := PlaneMesh.new()
-	depth_mesh_c.size = Vector2(3.0, 1.65)
-	depth_c.mesh = depth_mesh_c
-	depth_c.position = Vector3(win_x - 0.05, 1.6, z_back - 3.7)
-	depth_c.rotation_degrees = Vector3(0.0, 180.0, 0.0)
-	var depth_mat_c := StandardMaterial3D.new()
-	depth_mat_c.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	depth_mat_c.albedo_color = Color(0.1, 0.14, 0.2, 0.2)
-	depth_mat_c.emission_enabled = true
-	depth_mat_c.emission = Color(0.08, 0.15, 0.24)
-	depth_mat_c.emission_energy_multiplier = 0.22
-	depth_mat_c.roughness = 0.98
-	depth_mat_c.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	depth_mat_c.cull_mode = BaseMaterial3D.CULL_DISABLED
-	depth_c.material_override = depth_mat_c
-	add_child(depth_c)
-	var win_back_light := MeshInstance3D.new()
-	var wbl_mesh := BoxMesh.new()
-	wbl_mesh.size = Vector3(2.35, 0.06, 0.04)
-	win_back_light.mesh = wbl_mesh
-	win_back_light.position = Vector3(win_x, 1.95, z_back - 1.15)
-	var wbl_mat := StandardMaterial3D.new()
-	wbl_mat.emission_enabled = true
-	wbl_mat.emission = Color(0.4, 0.58, 0.82)
-	wbl_mat.emission_energy_multiplier = 0.9
-	wbl_mat.albedo_color = Color(0.2, 0.3, 0.42)
-	wbl_mat.roughness = 0.22
-	win_back_light.material_override = wbl_mat
-	add_child(win_back_light)
-	var glass_mat := StandardMaterial3D.new()
-	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass_mat.albedo_color = Color(0.64, 0.76, 0.9, 0.1)
-	glass_mat.roughness = 0.18
-	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	var shard := MeshInstance3D.new()
-	var shard_bm := BoxMesh.new()
-	shard_bm.size = Vector3(0.34, 0.24, 0.012)
-	shard.mesh = shard_bm
-	shard.position = Vector3(win_x - 0.44, 1.82, z_win + 0.01)
-	shard.rotation_degrees = Vector3(8.0, 195.0, 5.0)
-	shard.material_override = glass_mat
-	add_child(shard)
-	var shard2 := MeshInstance3D.new()
-	var shard_bm2 := BoxMesh.new()
-	shard_bm2.size = Vector3(0.28, 0.18, 0.012)
-	shard2.mesh = shard_bm2
-	shard2.position = Vector3(win_x + 0.38, 1.46, z_win + 0.01)
-	shard2.rotation_degrees = Vector3(-10.0, 168.0, -7.0)
-	shard2.material_override = glass_mat
-	add_child(shard2)
-
-	var stock_bookcase := _place_model(FURNITURE_BASE, "bookcaseOpen.glb", Vector3(4.6, 0.0, -8.45), 0.0, 1.35)
-	if stock_bookcase != null:
-		_snap_node_min_y(stock_bookcase, 0.0)
-	var stock_box_closed := _place_model(FURNITURE_BASE, "cardboardBoxClosed.glb", Vector3(2.15, 0.0, -8.05), 15.0, 1.6)
+	var stock_box_closed := _place_model(FURNITURE_BASE, "cardboardBoxClosed.glb", Vector3(2.3, 0.0, -8.0), 12.0, 1.1)
 	if stock_box_closed != null:
 		_snap_node_min_y(stock_box_closed, 0.0)
-	var stock_box_open := _place_model(FURNITURE_BASE, "cardboardBoxOpen.glb", Vector3(2.85, 0.0, -7.4), -10.0, 1.45)
+		_make_loose_prop_dynamic(stock_box_closed, 1.4)
+	var stock_box_open := _place_model(FURNITURE_BASE, "cardboardBoxOpen.glb", Vector3(3.4, 0.0, -7.5), -8.0, 1.0)
 	if stock_box_open != null:
 		_snap_node_min_y(stock_box_open, 0.0)
+		_make_loose_prop_dynamic(stock_box_open, 1.1)
 
 	var stock_light := OmniLight3D.new()
 	stock_light.position = Vector3(3.5, 2.5, -7.3)
@@ -1460,34 +1406,32 @@ func pickup_restock_supply() -> void:
 	restock_supply_tote.visible = false
 
 func _build_break_in_aftermath() -> void:
-	# Boot-print trail starts near the broken window and exits toward the stock door.
-	_add_decal(Vector3(4.95, 0.02, -8.95), Vector2(0.26, 0.14), Color(0.08, 0.08, 0.08, 0.55))
-	_add_decal(Vector3(4.6, 0.02, -8.45), Vector2(0.26, 0.14), Color(0.08, 0.08, 0.08, 0.52))
-	_add_decal(Vector3(4.1, 0.02, -7.95), Vector2(0.26, 0.14), Color(0.08, 0.08, 0.08, 0.5))
-	_add_decal(Vector3(3.6, 0.02, -7.45), Vector2(0.26, 0.14), Color(0.08, 0.08, 0.08, 0.48))
-	_add_decal(Vector3(3.1, 0.02, -6.95), Vector2(0.26, 0.14), Color(0.08, 0.08, 0.08, 0.46))
-
-	# Glass scatter and dragged marks around clue spots.
-	_add_decal(Vector3(4.82, 0.02, -8.92), Vector2(0.8, 0.38), Color(0.78, 0.86, 0.96, 0.2))
-	_add_decal(Vector3(4.18, 0.02, -7.12), Vector2(0.95, 0.3), Color(0.16, 0.11, 0.08, 0.36))
-	_add_decal(Vector3(2.16, 0.02, -8.02), Vector2(0.95, 0.34), Color(0.22, 0.05, 0.04, 0.42))
-
-	# More obvious disorder around the clue points.
-	var aft_box_open := _place_model(FURNITURE_BASE, "cardboardBoxOpen.glb", Vector3(4.35, 0.0, -7.05), 64.0, 1.7)
+	# Keep aftermath restrained and readable.
+	var aft_box_open := _place_model(FURNITURE_BASE, "cardboardBoxOpen.glb", Vector3(4.0, 0.0, -7.3), 24.0, 1.0)
 	if aft_box_open != null:
 		_snap_node_min_y(aft_box_open, 0.0)
-	var aft_box_closed := _place_model(FURNITURE_BASE, "cardboardBoxClosed.glb", Vector3(5.0, 0.0, -8.75), -18.0, 1.6)
+		_make_loose_prop_dynamic(aft_box_open, 1.2)
+	var aft_box_closed := _place_model(FURNITURE_BASE, "cardboardBoxClosed.glb", Vector3(4.9, 0.0, -8.7), -12.0, 1.0)
 	if aft_box_closed != null:
 		_snap_node_min_y(aft_box_closed, 0.0)
+		_make_loose_prop_dynamic(aft_box_closed, 1.2)
 	var aft_can := _place_model(FOOD_BASE, "can-small.glb", Vector3(4.45, 0.03, -8.25), 12.0, 0.9)
 	if aft_can != null:
 		_snap_node_min_y(aft_can, 0.03)
+		_make_loose_prop_dynamic(aft_can, 0.35)
 	var aft_mug := _place_model(FOOD_BASE, "mug.glb", Vector3(4.85, 0.03, -8.65), -30.0, 0.9)
 	if aft_mug != null:
 		_snap_node_min_y(aft_mug, 0.03)
+		_make_loose_prop_dynamic(aft_mug, 0.45)
 	var aft_oil := _place_model(FOOD_BASE, "bottle-oil.glb", Vector3(2.2, 0.03, -7.95), 110.0, 0.95)
 	if aft_oil != null:
 		_snap_node_min_y(aft_oil, 0.03)
+		_make_loose_prop_dynamic(aft_oil, 0.5)
+	for si in range(4):
+		var sx := 4.62 + float(si % 2) * 0.18
+		var sz := -8.92 + float(si / 2) * 0.18
+		var shard := _add_visual_box("StockDebris_%d" % si, Vector3(0.05, 0.03, 0.03), Vector3(sx, 0.02, sz), _make_paint(Color(0.7, 0.8, 0.9)))
+		_make_loose_prop_dynamic(shard, 0.12)
 
 # ─── CEILING LIGHTS ───
 
@@ -1538,11 +1482,11 @@ func _build_grime() -> void:
 	_add_decal(Vector3(2.4, 0.01, 1.2), Vector2(0.5, 0.12), Color(0.08, 0.08, 0.08, 0.22))
 	_add_decal(Vector3(0.0, 0.01, -1.8), Vector2(0.7, 0.18), Color(0.06, 0.06, 0.06, 0.2))
 	# Floor crack near coolers
-	_add_decal(Vector3(-2.0, 0.012, -7.5), Vector2(1.6, 0.04), Color(0.04, 0.04, 0.04, 0.55))
-	_add_decal(Vector3(-1.6, 0.012, -7.35), Vector2(0.04, 0.6), Color(0.04, 0.04, 0.04, 0.45))
+	_add_visual_box("CoolerCrackA", Vector3(1.6, 0.01, 0.04), Vector3(-2.0, 0.006, -7.5), _make_paint(Color(0.04, 0.04, 0.04)))
+	_add_visual_box("CoolerCrackB", Vector3(0.04, 0.01, 0.6), Vector3(-1.6, 0.006, -7.35), _make_paint(Color(0.04, 0.04, 0.04)))
 	# Blood near stockroom transition
-	_add_decal(Vector3(2.5, 0.01, -5.0), Vector2(0.9, 0.3), Color(0.25, 0.04, 0.03, 0.5))
-	_add_decal(Vector3(1.8, 0.01, -4.6), Vector2(0.22, 0.18), Color(0.3, 0.04, 0.03, 0.35))
+	_add_visual_box("StockTransitionBloodA", Vector3(0.9, 0.012, 0.3), Vector3(2.5, 0.006, -5.0), _make_paint(Color(0.25, 0.04, 0.03)))
+	_add_visual_box("StockTransitionBloodB", Vector3(0.22, 0.012, 0.18), Vector3(1.8, 0.006, -4.6), _make_paint(Color(0.3, 0.04, 0.03)))
 	# Water stain from cooler leak
 	_add_decal(Vector3(-3.5, 0.01, -8.2), Vector2(0.6, 0.4), Color(0.15, 0.18, 0.2, 0.14))
 	# Old yellowed stain near wall
@@ -1607,6 +1551,16 @@ func _build_interior_detail_props() -> void:
 
 	# Floor mat near front door
 	_add_box("FloorMat", Vector3(1.6, 0.02, 0.9), Vector3(-3.0, 0.01, FRONT_Z - 0.6), _make_paint(Color(0.08, 0.08, 0.1)))
+	# Smashable inside props for sword easter egg.
+	var smash_a := _add_box("SmashCrateA", Vector3(0.34, 0.34, 0.34), Vector3(3.1, 0.17, -3.8), _make_paint(Color(0.42, 0.28, 0.16)))
+	var smash_b := _add_box("SmashCrateB", Vector3(0.28, 0.28, 0.28), Vector3(3.5, 0.14, -3.55), _make_paint(Color(0.46, 0.3, 0.18)))
+	var smash_c := _add_box("SmashCanStack", Vector3(0.2, 0.42, 0.2), Vector3(-1.8, 0.21, 1.5), _make_paint(Color(0.6, 0.62, 0.66)))
+	_make_loose_prop_dynamic(smash_a, 1.8)
+	_make_loose_prop_dynamic(smash_b, 1.5)
+	_make_loose_prop_dynamic(smash_c, 0.9)
+	_register_breakable(smash_a)
+	_register_breakable(smash_b)
+	_register_breakable(smash_c)
 
 	# Bulletin board on left wall
 	_add_box("BulletinBoard", Vector3(0.04, 0.7, 0.9), Vector3(-STORE_W * 0.5 + 0.28, 1.65, 3.0), _make_paint(Color(0.4, 0.28, 0.15)))
@@ -1651,35 +1605,21 @@ func _build_stockroom_atmosphere() -> void:
 	add_child(emergency_light)
 	flicker_lights.append(emergency_light)
 
-	# Extra stockroom grime — dust and smears
-	_add_decal(Vector3(3.0, 0.01, -8.5), Vector2(1.2, 0.8), Color(0.1, 0.08, 0.06, 0.28))
-	_add_decal(Vector3(4.2, 0.01, -6.5), Vector2(0.5, 0.4), Color(0.15, 0.04, 0.03, 0.32))
-	# Scratch marks on stockroom floor
-	_add_decal(Vector3(2.8, 0.012, -7.0), Vector2(1.5, 0.03), Color(0.06, 0.06, 0.06, 0.5))
-	_add_decal(Vector3(3.2, 0.012, -6.8), Vector2(1.2, 0.03), Color(0.06, 0.06, 0.06, 0.42))
+	# Keep floor clean/flush to avoid panel-like artifacts in stockroom.
 
-	# Exposed pipe on stockroom ceiling for claustrophobic feel
-	var pipe := MeshInstance3D.new()
-	var pipe_mesh := CylinderMesh.new()
-	pipe_mesh.top_radius = 0.04
-	pipe_mesh.bottom_radius = 0.04
-	pipe_mesh.height = 4.0
-	pipe.mesh = pipe_mesh
-	pipe.position = Vector3(1.6, WALL_H - 0.12, -7.3)
-	pipe.rotation_degrees = Vector3(0, 0, 90)
-	pipe.material_override = _dark_metal_mat()
-	add_child(pipe)
-	var pipe2 := MeshInstance3D.new()
-	pipe2.mesh = pipe_mesh
-	pipe2.position = Vector3(4.8, WALL_H - 0.18, -8.0)
-	pipe2.rotation_degrees = Vector3(90, 0, 0)
-	pipe2.material_override = _dark_metal_mat()
-	add_child(pipe2)
+	# Removed extra ceiling pipes that could read as dark bars.
 
-	# Breaker panel on stockroom wall
-	_add_box("BreakerPanel", Vector3(0.5, 0.65, 0.06), Vector3(1.05, 1.4, -6.7), _dark_metal_mat())
-	_add_box("BreakerDoor", Vector3(0.42, 0.56, 0.03), Vector3(1.05, 1.4, -6.66), _make_paint(Color(0.28, 0.28, 0.3)))
-	_add_box("BreakerWarningStripe", Vector3(0.28, 0.05, 0.01), Vector3(1.05, 1.65, -6.62), _make_paint(Color(0.85, 0.22, 0.15)))
+	# Breaker panel on stockroom wall: real visible parts with stateful switches.
+	_place_model(FURNITURE_OBJ_BASE, "paneling.obj", Vector3(1.02, 0.0, -6.7), 90.0, 0.72, false)
+	_add_visual_box("BreakerPanel", Vector3(0.56, 0.72, 0.06), Vector3(1.05, 1.42, -6.7), _dark_metal_mat())
+	_breaker_panel_door = _add_visual_box("BreakerDoor", Vector3(0.48, 0.62, 0.03), Vector3(1.05, 1.42, -6.66), _make_paint(Color(0.22, 0.23, 0.27)))
+	_breaker_switches.clear()
+	_breaker_switches.append(_add_visual_box("BreakerSwitchA", Vector3(0.05, 0.14, 0.02), Vector3(0.94, 1.47, -6.63), _make_paint(Color(0.82, 0.1, 0.08))))
+	_breaker_switches.append(_add_visual_box("BreakerSwitchB", Vector3(0.05, 0.14, 0.02), Vector3(1.05, 1.47, -6.63), _make_paint(Color(0.84, 0.82, 0.2))))
+	_breaker_switches.append(_add_visual_box("BreakerSwitchC", Vector3(0.05, 0.14, 0.02), Vector3(1.16, 1.47, -6.63), _make_paint(Color(0.2, 0.8, 0.26))))
+	_add_visual_box("BreakerWarningStripe", Vector3(0.34, 0.06, 0.01), Vector3(1.05, 1.71, -6.62), _make_paint(Color(0.9, 0.24, 0.14)))
+	_add_collision_box("BreakerPanelCol", Vector3(0.62, 0.8, 0.2), Vector3(1.05, 1.42, -6.66))
+	reset_breaker_sequence()
 
 # ─── MARKERS ───
 
@@ -1688,11 +1628,15 @@ func _build_markers() -> void:
 	stocking_marker = _mk_marker(Vector3(-0.2, 0.0, -2.05))
 	# Keep this slightly forward so first-task progression never gets blocked by door collision.
 	stockroom_marker = _mk_marker(Vector3(2.5, 0.0, -4.05))
+	# Dedicated handle marker so the "open stockroom door" interaction lines up with the physical door.
+	stockroom_door_marker = _mk_marker(Vector3(2.5, 0.0, -5.12))
 	stock_clue_marker_a = _mk_marker(Vector3(5.0, 0.0, -8.9))
 	stock_clue_marker_b = _mk_marker(Vector3(2.1, 0.0, -8.0))
 	stock_clue_marker_c = _mk_marker(Vector3(4.3, 0.0, -7.1))
 	# Marker sits at breaker panel face, not mid-room.
 	breaker_marker = _mk_marker(Vector3(1.35, 0.0, -6.7))
+	# Keep sword at the side of stockroom entrance, not centered in the doorway.
+	sword_marker = _mk_marker(Vector3(0.96, 0.0, -5.96))
 	# Counter marker stays behind the register; customer marker is clearly in front of the counter.
 	counter_marker = _mk_marker(Vector3(-1.15, 0.0, 5.05))
 	customer_target = _mk_marker(Vector3(-2.45, 0.0, 6.65))
@@ -1737,27 +1681,212 @@ func _build_markers() -> void:
 	set_ending_choice_hints_visible(false)
 
 func _build_stockroom_clue_visuals() -> void:
-	# Guaranteed clue props so markers never feel fake, even when external models are missing.
-	var fy := 0.048
-	# Clue A: blood pool + glass under the forced window.
-	_add_clue_blood_pool(stock_clue_marker_a.position + Vector3(0.06, fy, 0.04), 0.42)
-	_add_decal(stock_clue_marker_a.position + Vector3(0.0, fy, 0.0), Vector2(0.55, 0.38), Color(0.42, 0.04, 0.03, 0.78))
-	_add_visual_box("ClueShardA", Vector3(0.16, 0.018, 0.1), stock_clue_marker_a.position + Vector3(0.1, 0.04, 0.08), _make_paint(Color(0.72, 0.82, 0.92)))
-	# Clue B: boot tread + drag (reads as footprints from standing height).
-	_add_decal(stock_clue_marker_b.position + Vector3(0.0, fy, 0.0), Vector2(0.22, 0.34), Color(0.11, 0.1, 0.09, 0.75), Vector3(-90, 0, 18))
-	_add_decal(stock_clue_marker_b.position + Vector3(0.12, fy, -0.06), Vector2(0.2, 0.32), Color(0.1, 0.09, 0.08, 0.72), Vector3(-90, 0, 22))
-	_add_decal(stock_clue_marker_b.position + Vector3(0.24, fy, -0.14), Vector2(0.18, 0.3), Color(0.09, 0.08, 0.07, 0.68), Vector3(-90, 0, 26))
-	_add_decal(stock_clue_marker_b.position + Vector3(0.38, fy, -0.22), Vector2(0.95, 0.2), Color(0.08, 0.07, 0.06, 0.55))
-	_add_decal(stock_clue_marker_b.position + Vector3(0.01, fy, 0.01), Vector2(0.22, 0.11), Color(0.1, 0.09, 0.08, 0.7), Vector3(-90, 0, 12))
-	_add_decal(stock_clue_marker_b.position + Vector3(0.18, fy, -0.07), Vector2(0.22, 0.11), Color(0.1, 0.09, 0.08, 0.68), Vector3(-90, 0, 18))
-	# Clue C: broken mount + blood smear + chain.
-	_add_visual_box("ClueMountC", Vector3(0.26, 0.045, 0.18), stock_clue_marker_c.position + Vector3(0.05, 0.045, 0.06), _dark_metal_mat())
-	_add_visual_box("ClueChainC", Vector3(0.2, 0.012, 0.012), stock_clue_marker_c.position + Vector3(-0.05, 0.06, -0.04), _make_paint(Color(0.55, 0.55, 0.58)))
-	_add_clue_blood_pool(stock_clue_marker_c.position + Vector3(-0.05, fy, 0.02), 0.28)
-	_add_decal(stock_clue_marker_c.position + Vector3(0.0, fy, 0.0), Vector2(0.42, 0.28), Color(0.32, 0.05, 0.04, 0.72))
-	_add_visual_box("ClueTagA", Vector3(0.08, 0.02, 0.08), stock_clue_marker_a.position + Vector3(-0.16, 0.045, -0.12), _make_paint(Color(0.92, 0.78, 0.18)))
-	_add_visual_box("ClueTagB", Vector3(0.08, 0.02, 0.08), stock_clue_marker_b.position + Vector3(-0.18, 0.045, 0.12), _make_paint(Color(0.92, 0.78, 0.18)))
-	_add_visual_box("ClueTagC", Vector3(0.08, 0.02, 0.08), stock_clue_marker_c.position + Vector3(0.16, 0.045, 0.12), _make_paint(Color(0.92, 0.78, 0.18)))
+	# Clues are simple, normal-size props only.
+	var fy := 0.03
+	# Clue A
+	_add_clue_blood_pool(stock_clue_marker_a.position + Vector3(0.05, fy, 0.03), 0.2)
+	var shard_a := _add_visual_box("ClueShardA", Vector3(0.08, 0.05, 0.05), stock_clue_marker_a.position + Vector3(0.08, 0.03, 0.06), _make_paint(Color(0.72, 0.82, 0.92)))
+	_make_loose_prop_dynamic(shard_a, 0.25)
+	# Clue B
+	var clue_crate := _add_visual_box("ClueCrateB", Vector3(0.16, 0.14, 0.14), stock_clue_marker_b.position + Vector3(0.07, 0.07, -0.04), _make_paint(Color(0.4, 0.26, 0.16)))
+	_make_loose_prop_dynamic(clue_crate, 0.8)
+	var clue_can := _add_visual_box("ClueCanB", Vector3(0.05, 0.08, 0.05), stock_clue_marker_b.position + Vector3(-0.04, 0.04, 0.08), _make_paint(Color(0.58, 0.6, 0.64)))
+	_make_loose_prop_dynamic(clue_can, 0.3)
+	# Clue C
+	_add_visual_box("ClueMountC", Vector3(0.26, 0.045, 0.18), stock_clue_marker_c.position + Vector3(0.05, 0.022, 0.06), _dark_metal_mat())
+	var chain_c := _add_visual_box("ClueChainC", Vector3(0.12, 0.03, 0.02), stock_clue_marker_c.position + Vector3(-0.04, 0.025, -0.03), _make_paint(Color(0.55, 0.55, 0.58)))
+	_make_loose_prop_dynamic(chain_c, 0.35)
+	_add_clue_blood_pool(stock_clue_marker_c.position + Vector3(-0.05, fy, 0.02), 0.16)
+	_add_visual_box("ClueTagA", Vector3(0.08, 0.02, 0.08), stock_clue_marker_a.position + Vector3(-0.16, 0.01, -0.12), _make_paint(Color(0.92, 0.78, 0.18)))
+	_add_visual_box("ClueTagB", Vector3(0.08, 0.02, 0.08), stock_clue_marker_b.position + Vector3(-0.18, 0.01, 0.12), _make_paint(Color(0.92, 0.78, 0.18)))
+	_add_visual_box("ClueTagC", Vector3(0.08, 0.02, 0.08), stock_clue_marker_c.position + Vector3(0.16, 0.01, 0.12), _make_paint(Color(0.92, 0.78, 0.18)))
+
+func _build_easter_egg_sword() -> void:
+	var root := Node3D.new()
+	root.name = "EasterSwordPickup"
+	root.position = Vector3(0.96, 0.04, -5.96)
+	root.rotation_degrees = Vector3(0.0, -78.0, 12.0)
+	# Blade
+	var blade := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.06, 1.05, 0.03)
+	blade.mesh = bm
+	blade.position = Vector3(0.0, 0.52, 0.0)
+	var blade_mat := StandardMaterial3D.new()
+	blade_mat.albedo_color = Color(0.78, 0.83, 0.92)
+	blade_mat.roughness = 0.24
+	blade_mat.metallic = 0.7
+	blade_mat.emission_enabled = true
+	blade_mat.emission = Color(0.08, 0.12, 0.16)
+	blade_mat.emission_energy_multiplier = 0.22
+	blade.material_override = blade_mat
+	root.add_child(blade)
+	var tip := MeshInstance3D.new()
+	var tip_mesh := BoxMesh.new()
+	tip_mesh.size = Vector3(0.03, 0.12, 0.02)
+	tip.mesh = tip_mesh
+	tip.position = Vector3(0.0, 1.1, 0.0)
+	tip.rotation_degrees.x = 24.0
+	tip.material_override = blade_mat
+	root.add_child(tip)
+	# Hilt
+	var hilt := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(0.2, 0.05, 0.05)
+	hilt.mesh = hm
+	hilt.position = Vector3(0.0, 0.02, 0.0)
+	hilt.material_override = _dark_metal_mat()
+	root.add_child(hilt)
+	# Glow nub so players can find it in low light.
+	var gem := MeshInstance3D.new()
+	var gm := SphereMesh.new()
+	gm.radius = 0.03
+	gm.height = 0.06
+	gem.mesh = gm
+	gem.position = Vector3(0.0, -0.06, 0.0)
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color(0.1, 0.85, 0.68)
+	gmat.emission_enabled = true
+	gmat.emission = Color(0.1, 0.88, 0.7)
+	gmat.emission_energy_multiplier = 1.4
+	gmat.roughness = 0.4
+	gem.material_override = gmat
+	root.add_child(gem)
+	add_child(root)
+	easter_sword_pickup = root
+	_easter_sword_taken = false
+
+func pickup_easter_sword() -> void:
+	if _easter_sword_taken or easter_sword_pickup == null:
+		return
+	_easter_sword_taken = true
+	var tw := create_tween()
+	tw.tween_property(easter_sword_pickup, "position", easter_sword_pickup.position + Vector3(0.0, 0.35, 0.0), 0.12)
+	tw.parallel().tween_property(easter_sword_pickup, "scale", Vector3(0.02, 0.02, 0.02), 0.12)
+	await tw.finished
+	easter_sword_pickup.visible = false
+
+func has_easter_sword() -> bool:
+	return _easter_sword_taken
+
+func try_sword_hit(origin: Vector3, direction: Vector3) -> bool:
+	var dir := direction.normalized()
+	var space := get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(origin, origin + dir * 5.0)
+	ray.collide_with_areas = false
+	ray.collide_with_bodies = true
+	var hit := space.intersect_ray(ray)
+	if not hit.is_empty():
+		var collider := hit.get("collider") as Node
+		if collider != null:
+			var hit_node := collider as Node3D
+			if hit_node != null:
+				# Break registered props cleanly; otherwise nudge dynamic bodies.
+				for b in _breakable_nodes:
+					if b == null or not is_instance_valid(b):
+						continue
+					if b == hit_node or b.is_ancestor_of(hit_node) or hit_node.is_ancestor_of(b):
+						var twb := create_tween()
+						twb.tween_property(b, "scale", Vector3(0.01, 0.01, 0.01), 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+						twb.tween_callback(b.queue_free)
+						_spawn_sword_hit_debris(hit.get("position", hit_node.global_position), dir)
+						return true
+				if collider is RigidBody3D:
+					var rb := collider as RigidBody3D
+					rb.apply_impulse(dir * 2.8 + Vector3.UP * 1.0)
+					_spawn_sword_hit_debris(hit.get("position", rb.global_position), dir)
+					return true
+
+	var best: Node3D
+	var best_score := -INF
+	for n in _breakable_nodes:
+		if n == null or not is_instance_valid(n) or not n.visible:
+			continue
+		var to := n.global_position - origin
+		var dist := to.length()
+		if dist > 7.0:
+			continue
+		var dot := dir.dot(to.normalized())
+		if dot < 0.62:
+			continue
+		var score := dot * 3.5 - dist * 0.1
+		if score > best_score:
+			best_score = score
+			best = n
+	if best == null:
+		return false
+	var tw := create_tween()
+	tw.tween_property(best, "scale", Vector3(0.01, 0.01, 0.01), 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.tween_callback(best.queue_free)
+	_spawn_sword_hit_debris(best.global_position, dir)
+	return true
+
+func _register_breakable(node: Node3D) -> void:
+	if node == null:
+		return
+	_breakable_nodes.append(node)
+
+func _spawn_sword_hit_debris(pos: Vector3, direction: Vector3) -> void:
+	var body := RigidBody3D.new()
+	body.position = pos + Vector3(0.0, 0.2, 0.0)
+	body.mass = 0.35
+	var mesh := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.08, 0.08, 0.08)
+	mesh.mesh = bm
+	mesh.material_override = _make_paint(Color(0.46, 0.44, 0.42))
+	body.add_child(mesh)
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.08, 0.08, 0.08)
+	col.shape = shape
+	body.add_child(col)
+	add_child(body)
+	body.linear_velocity = direction.normalized() * 3.2 + Vector3(0.0, 2.4, 0.0)
+	var ttl := get_tree().create_timer(2.4)
+	ttl.timeout.connect(func() -> void:
+		if is_instance_valid(body):
+			body.queue_free()
+	)
+
+func _toggle_runtime_visualizer() -> void:
+	_viz_enabled = not _viz_enabled
+	if not _viz_enabled:
+		if _viz_overlay_root != null:
+			_viz_overlay_root.queue_free()
+			_viz_overlay_root = null
+		return
+	_build_runtime_visualizer_overlay()
+
+func _build_runtime_visualizer_overlay() -> void:
+	if _viz_overlay_root != null:
+		_viz_overlay_root.queue_free()
+	_viz_overlay_root = Node3D.new()
+	_viz_overlay_root.name = "RuntimeVisualizerOverlay"
+	add_child(_viz_overlay_root)
+	for child in get_children():
+		if not (child is MeshInstance3D):
+			continue
+		var mi := child as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var aabb := mi.mesh.get_aabb()
+		var size := aabb.size
+		# Highlight suspicious thin geometry that can read as black rectangles.
+		if size.y > 0.03 and size.z > 0.03:
+			continue
+		var marker := MeshInstance3D.new()
+		var marker_mesh := BoxMesh.new()
+		marker_mesh.size = Vector3(maxf(size.x, 0.08), maxf(size.y, 0.08), maxf(size.z, 0.08))
+		marker.mesh = marker_mesh
+		marker.global_position = mi.global_position
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(1.0, 0.2, 0.15, 0.35)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		marker.material_override = mat
+		_viz_overlay_root.add_child(marker)
 
 func _mk_marker(pos: Vector3) -> Node3D:
 	var m := Node3D.new()
@@ -1862,6 +1991,8 @@ func set_ending_choice_hints_visible(active: bool) -> void:
 
 func set_power_blackout(active: bool) -> void:
 	_power_blackout = active
+	if active:
+		reset_breaker_sequence()
 	for light in flicker_lights:
 		if is_instance_valid(light):
 			light.visible = not active
@@ -1897,6 +2028,33 @@ func set_power_blackout(active: bool) -> void:
 		if guide_target != null:
 			set_guide_target(guide_target)
 
+func reset_breaker_sequence() -> void:
+	_breaker_reset_index = 0
+	for i in range(_breaker_switches.size()):
+		var sw := _breaker_switches[i]
+		if sw == null:
+			continue
+		sw.rotation_degrees.x = 0.0
+		sw.position.y = 1.47
+		sw.material_override = _make_paint(Color(0.38, 0.08, 0.08))
+	if _breaker_panel_door != null:
+		_breaker_panel_door.rotation_degrees = Vector3.ZERO
+
+func advance_breaker_reset_step() -> int:
+	# Returns remaining flips required after this interaction.
+	if _breaker_reset_index >= 3:
+		return 0
+	var idx := _breaker_reset_index
+	var sw := _breaker_switches[idx] if idx < _breaker_switches.size() else null
+	if sw != null:
+		sw.rotation_degrees.x = -24.0
+		sw.position.y = 1.43
+		sw.material_override = _make_paint(Color(0.2, 0.84, 0.28))
+	_breaker_reset_index += 1
+	if _breaker_reset_index >= 3 and _breaker_panel_door != null:
+		_breaker_panel_door.rotation_degrees.y = -22.0
+	return maxi(0, 3 - _breaker_reset_index)
+
 # ─── DOOR OPERATIONS ───
 
 func open_front_door() -> void:
@@ -1929,10 +2087,10 @@ func open_stockroom_door() -> void:
 	if stockroom_door == null or _stockroom_door_opened:
 		return
 	_stockroom_door_opened = true
-	var open_pos := _stockroom_door_closed_pos + Vector3(1.85, 0.0, 0.0)
+	var open_pos := _stockroom_door_closed_pos + Vector3(1.35, 0.0, 0.0)
 	var tween := create_tween()
 	tween.tween_property(stockroom_door, "position", open_pos, 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(stockroom_door, "rotation_degrees:y", -6.0, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(stockroom_door, "rotation_degrees:y", -2.0, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	if _stockroom_door_blocker:
 		tween.parallel().tween_property(_stockroom_door_blocker, "position", open_pos, 0.7)
 	await tween.finished
@@ -2005,12 +2163,12 @@ func _add_clue_blood_pool(center: Vector3, radius: float) -> void:
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = radius
 	cyl.bottom_radius = radius * 0.88
-	cyl.height = 0.018
+	cyl.height = 0.06
 	pool.mesh = cyl
-	pool.position = center + Vector3(0, 0.008, 0)
+	pool.position = center + Vector3(0, 0.03, 0)
 	pool.rotation_degrees = Vector3(90, float((int(center.x * 31) ^ int(center.z * 17)) % 360), 0)
 	var pm := StandardMaterial3D.new()
-	pm.albedo_color = Color(0.32, 0.03, 0.025, 0.92)
+	pm.albedo_color = Color(0.46, 0.06, 0.05, 0.95)
 	pm.roughness = 0.88
 	pm.metallic = 0.02
 	pm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
@@ -2040,6 +2198,37 @@ func _add_collision_box(node_name: String, size: Vector3, pos: Vector3) -> Stati
 	add_child(body)
 	return body
 
+func _make_loose_prop_dynamic(prop: Node3D, mass := 1.0) -> void:
+	if prop == null:
+		return
+	var bounds_var: Variant = _collect_bounds(prop, Transform3D.IDENTITY)
+	if bounds_var == null:
+		return
+	var bounds := bounds_var as AABB
+	if bounds.size.length() <= 0.001:
+		return
+	var world_tf := prop.global_transform
+	var parent := prop.get_parent()
+	if parent != null:
+		parent.remove_child(prop)
+	var body := RigidBody3D.new()
+	body.name = "%s_RB" % prop.name
+	body.global_transform = world_tf
+	body.mass = mass
+	body.gravity_scale = 1.0
+	body.linear_damp = 1.4
+	body.angular_damp = 2.2
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = bounds.size
+	shape.shape = box
+	shape.position = bounds.position + bounds.size * 0.5
+	body.add_child(shape)
+	body.add_child(prop)
+	if prop is Node3D:
+		(prop as Node3D).transform = Transform3D.IDENTITY
+	add_child(body)
+
 func _add_side_window(pos: Vector3, size: Vector2) -> void:
 	var on_right := pos.x > 0.0
 	var offset_x := -0.018 if on_right else 0.018
@@ -2049,15 +2238,15 @@ func _add_side_window(pos: Vector3, size: Vector2) -> void:
 	glass.mesh = gm
 	glass.position = pos + Vector3(offset_x, 0.0, 0.0)
 	var glass_mat := StandardMaterial3D.new()
+	# Semi-transparent glass for proper window readability.
 	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass_mat.albedo_color = Color(0.46, 0.58, 0.7, 0.2)
-	glass_mat.roughness = 0.14
-	glass_mat.metallic = 0.02
-	glass_mat.emission_enabled = true
-	glass_mat.emission = Color(0.05, 0.08, 0.11)
-	glass_mat.emission_energy_multiplier = 0.05
+	glass_mat.albedo_color = Color(0.86, 0.9, 0.96, 0.08)
+	glass_mat.roughness = 0.05
+	glass_mat.metallic = 0.0
+	glass_mat.emission_enabled = false
 	glass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_PRE_PASS
 	glass.material_override = glass_mat
 	add_child(glass)
 	var fm := _make_paint(Color(0.44, 0.48, 0.54))
@@ -2072,14 +2261,14 @@ func _add_window(pos: Vector3, size: Vector2) -> void:
 	pane.mesh = mesh
 	pane.position = pos
 	var mat := StandardMaterial3D.new()
+	# Semi-transparent front glass.
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.62, 0.74, 0.86, 0.16)
-	mat.roughness = 0.14
-	mat.emission_enabled = true
-	mat.emission = Color(0.06, 0.09, 0.12)
-	mat.emission_energy_multiplier = 0.05
+	mat.albedo_color = Color(0.88, 0.92, 0.98, 0.09)
+	mat.roughness = 0.05
+	mat.emission_enabled = false
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_PRE_PASS
 	pane.material_override = mat
 	add_child(pane)
 
@@ -2194,13 +2383,23 @@ func _add_tree_line(start_x: float, z: float, count: int) -> void:
 		"tree_thin.obj",
 		"tree_small.obj",
 		"tree_plateau.obj",
+		"tree_pineRoundD.obj",
+		"tree_pineDefaultB.obj",
 	]
 	for i in range(count):
 		var x := start_x + float(i) * 2.5
 		var tree_z := z + sin(float(i) * 1.8) * 0.5
 		var tree_scale := 1.25 + float(i % 3) * 0.15
 		var filename := tree_models[i % tree_models.size()]
-		_place_model(NATURE_BASE, filename, Vector3(x, 0.0, tree_z), float((i * 47) % 360), tree_scale)
+		var inst := _place_model_from_candidates(
+			NATURE_BASE,
+			[filename, "tree_tall.obj", "tree_simple.obj", "tree_small.obj"],
+			Vector3(x, 0.0, tree_z),
+			float((i * 47) % 360),
+			tree_scale
+		)
+		if inst != null and i % 2 == 0:
+			_register_breakable(inst)
 
 func _add_tree_ring(cx: float, cz: float, radius: float, count: int, phase: float) -> void:
 	var tree_models: Array[String] = [
@@ -2210,6 +2409,8 @@ func _add_tree_ring(cx: float, cz: float, radius: float, count: int, phase: floa
 		"tree_thin_dark.obj",
 		"tree_small_dark.obj",
 		"tree_plateau_dark.obj",
+		"tree_pineRoundC.obj",
+		"tree_pineRoundD.obj",
 	]
 	for i in range(count):
 		var ang := TAU * (float(i) + phase * 0.01) / float(count)
@@ -2218,7 +2419,15 @@ func _add_tree_ring(cx: float, cz: float, radius: float, count: int, phase: floa
 		var z := cz + sin(ang) * (radius + jitter)
 		var tree_scale := 1.15 + float(i % 4) * 0.12
 		var filename := tree_models[i % tree_models.size()]
-		_place_model(NATURE_BASE, filename, Vector3(x, 0.0, z), float((i * 41 + int(phase)) % 360), tree_scale)
+		var inst := _place_model_from_candidates(
+			NATURE_BASE,
+			[filename, "tree_tall_dark.obj", "tree_tall.obj", "tree_simple_dark.obj", "tree_simple.obj"],
+			Vector3(x, 0.0, z),
+			float((i * 41 + int(phase)) % 360),
+			tree_scale
+		)
+		if inst != null and i % 3 == 0:
+			_register_breakable(inst)
 
 func _make_tree_card_texture() -> Texture2D:
 	if _tree_card_tex != null:
@@ -2258,12 +2467,22 @@ func _add_tree_billboard(pos: Vector3, scl: float, seed_val: int) -> void:
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		tree.material_override = mat
 		add_child(tree)
+		if k == 0:
+			_register_breakable(tree)
 
 func show_window_stalker(duration := 0.55) -> void:
 	if _window_stalker == null:
 		var root := Node3D.new()
 		root.name = "WindowStalker"
-		root.position = Vector3(5.05, 1.14, -9.34)
+		# Spawn relative to the actual stockroom window so it never ends up
+		# out-of-bounds after layout tweaks.
+		var p0 := _stockroom_window_center
+		if p0 == Vector3.ZERO:
+			# Backward-compatible fallback (previous hardcoded placement).
+			p0 = Vector3(5.05, 1.14, -9.34)
+		# Keep scare actor inside the stockroom side of the back wall seam.
+		p0 += Vector3(-0.16, -0.38, 0.18)
+		root.position = p0
 		var body := MeshInstance3D.new()
 		var body_mesh := CapsuleMesh.new()
 		body_mesh.radius = 0.18
@@ -2303,17 +2522,25 @@ func show_window_stalker(duration := 0.55) -> void:
 		add_child(root)
 		_window_stalker = root
 	var p0 := Vector3(5.05, 1.14, -9.34)
-	var p1 := p0 + Vector3(0.0, 0.1, 0.16)
-	var p2 := p0 + Vector3(0.0, -0.22, -0.22)
+	if _stockroom_window_center != Vector3.ZERO:
+		p0 = _stockroom_window_center + Vector3(-0.16, -0.38, 0.18)
+	var p1 := p0 + Vector3(0.0, 0.08, -0.08)
+	var p2 := p0 + Vector3(0.0, -0.16, 0.14)
+	var p_flee := p2 + Vector3(0.55, -0.18, -1.35)
 	_stalker_active = true
 	_window_stalker.visible = true
 	_window_stalker.position = p0
+	_window_stalker.scale = Vector3.ONE
 	var tween := create_tween()
 	tween.tween_property(_window_stalker, "position", p1, duration * 0.45)
 	tween.tween_interval(duration * 0.3)
 	tween.tween_property(_window_stalker, "position", p2, duration * 0.25)
+	# Clear "runs away" read: slide off the glass into darkness and shrink out.
+	tween.tween_property(_window_stalker, "position", p_flee, duration * 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(_window_stalker, "scale", Vector3(0.08, 0.08, 0.08), duration * 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tween.finished
 	_window_stalker.visible = false
+	_window_stalker.scale = Vector3.ONE
 	_stalker_active = false
 
 func show_outside_watcher(duration := 1.0) -> void:
@@ -2340,7 +2567,11 @@ func show_outside_watcher(duration := 1.0) -> void:
 	for i in range(1, wpath.size()):
 		tw.tween_property(_window_stalker, "position", wpath[i], seg * 0.92).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_interval(duration * 0.06)
-	tw.tween_property(_window_stalker, "position", wpath[-1] + Vector3(0.35, -0.28, 0.12), seg * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var peek := wpath[-1] + Vector3(0.35, -0.28, 0.12)
+	tw.tween_property(_window_stalker, "position", peek, seg * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var flee := peek + Vector3(-2.6, -0.35, 0.55)
+	tw.tween_property(_window_stalker, "position", flee, seg * 0.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(_window_stalker, "scale", Vector3(0.06, 0.06, 0.06), seg * 0.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tw.finished
 	_window_stalker.visible = false
 	_window_stalker.scale = Vector3.ONE

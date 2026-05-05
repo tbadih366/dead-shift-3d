@@ -2,6 +2,7 @@ extends CharacterBody3D
 ## First-person controller with cutscene control and a visible injured hand rig.
 
 signal interact_pressed
+signal sword_swung(origin: Vector3, direction: Vector3)
 
 const WALK_SPEED := 4.4
 const SPRINT_SPEED := 5.8
@@ -31,6 +32,11 @@ var _blood_time := 0.0
 var _using_imported_hands := false
 var _imported_hands_root: Node3D
 var _bandage_visible_state := true
+var _has_sword := false
+var _sword_swinging := false
+var _sword_root: Node3D
+var _sword_rest_pos := Vector3(0.16, -0.12, -0.22)
+var _sword_rest_rot := Vector3(deg_to_rad(-16.0), deg_to_rad(26.0), deg_to_rad(8.0))
 const IMPORTED_HANDS_CANDIDATES := [
 	"res://assets/models/characters/rook_hands.glb",
 	"res://assets/models/characters/rook_hands.gltf",
@@ -50,6 +56,9 @@ func _ready() -> void:
 	_head_origin = _head.position
 	_view_model_origin = _view_model.position
 	_view_model_rotation_origin = _view_model.rotation
+	print("gravity_check: player=", GRAVITY, " npc=16.0")
+	# Clamp draw distance so far geometry fades out into fog faster.
+	_camera.far = 62.0
 	_using_imported_hands = _try_use_imported_hands()
 	if not _using_imported_hands:
 		_setup_bite_mark_material()
@@ -73,15 +82,20 @@ func set_can_look(value: bool) -> void:
 	_can_look = value
 
 func show_injured_hand(value: bool) -> void:
-	_view_model.visible = value
+	# Keep the sword visible after pickup even when the injured-hand mesh is hidden.
+	_view_model.visible = value or _has_sword
 	if _using_imported_hands:
 		if _imported_hands_root != null:
 			_imported_hands_root.visible = value
+		if _sword_root != null:
+			_sword_root.visible = _has_sword
 		return
 	if _blood_mesh != null:
 		_blood_mesh.visible = value
 	if _bandage_mesh != null:
 		_bandage_mesh.visible = value
+	if _sword_root != null:
+		_sword_root.visible = _has_sword
 
 func set_bandage_visible(value: bool) -> void:
 	_bandage_visible_state = value
@@ -114,6 +128,18 @@ func get_view_camera() -> Camera3D:
 func get_current_pitch() -> float:
 	return _look_pitch
 
+func has_sword() -> bool:
+	return _has_sword
+
+func give_sword() -> void:
+	if _has_sword:
+		return
+	_has_sword = true
+	_ensure_sword_model()
+	_view_model.visible = true
+	if _sword_root != null:
+		_sword_root.visible = true
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _can_look:
 		rotate_y(-event.relative.x * MOUSE_SENS)
@@ -134,6 +160,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.keycode == KEY_E and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			interact_pressed.emit()
+	if event is InputEventMouseButton and event.pressed and not event.is_echo():
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _can_move and _has_sword and not _sword_swinging:
+			_start_sword_swing()
+			var cam_basis := _camera.global_transform.basis
+			var dir := -cam_basis.z.normalized()
+			sword_swung.emit(_camera.global_position, dir)
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
@@ -179,6 +212,8 @@ func _update_head_bob(delta: float) -> void:
 func _update_view_model(delta: float) -> void:
 	if not _view_model.visible:
 		return
+	if _sword_root != null:
+		_sword_root.visible = _has_sword
 	if _using_imported_hands:
 		var planar_speed_imported := Vector2(velocity.x, velocity.z).length()
 		if _can_move and planar_speed_imported > 0.08:
@@ -203,6 +238,9 @@ func _update_view_model(delta: float) -> void:
 		_view_model.position = _view_model.position.lerp(_view_model_origin + Vector3(sway, lift, 0.0), minf(1.0, delta * 8.0))
 	else:
 		_view_model.position = _view_model.position.lerp(_view_model_origin, minf(1.0, delta * 8.0))
+	if _has_sword and not _sword_swinging and _sword_root != null:
+		_sword_root.position = _sword_root.position.lerp(_sword_rest_pos, minf(1.0, delta * 10.0))
+		_sword_root.rotation = _sword_root.rotation.lerp(_sword_rest_rot, minf(1.0, delta * 10.0))
 
 func _setup_bite_mark_material() -> void:
 	if _blood_mesh == null:
@@ -327,3 +365,63 @@ func _hide_default_hand_parts() -> void:
 	if _bandage_mesh != null:
 		_bandage_mesh.visible = false
 
+func _ensure_sword_model() -> void:
+	if _sword_root != null:
+		return
+	var root := Node3D.new()
+	root.name = "SwordViewModel"
+	root.position = _sword_rest_pos
+	root.rotation = _sword_rest_rot
+	# Blade
+	var blade := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.035, 0.88, 0.015)
+	blade.mesh = bm
+	blade.position = Vector3(0.0, 0.42, 0.0)
+	var blade_mat := StandardMaterial3D.new()
+	blade_mat.albedo_color = Color(0.78, 0.82, 0.9)
+	blade_mat.roughness = 0.25
+	blade_mat.metallic = 0.65
+	blade.material_override = blade_mat
+	root.add_child(blade)
+	# Guard
+	var guard := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(0.16, 0.03, 0.04)
+	guard.mesh = gm
+	guard.position = Vector3(0.0, 0.02, 0.0)
+	var guard_mat := StandardMaterial3D.new()
+	guard_mat.albedo_color = Color(0.3, 0.3, 0.34)
+	guard_mat.roughness = 0.45
+	guard_mat.metallic = 0.5
+	guard.material_override = guard_mat
+	root.add_child(guard)
+	# Grip
+	var grip := MeshInstance3D.new()
+	var gp := CylinderMesh.new()
+	gp.top_radius = 0.02
+	gp.bottom_radius = 0.024
+	gp.height = 0.2
+	grip.mesh = gp
+	grip.position = Vector3(0.0, -0.11, 0.0)
+	var grip_mat := StandardMaterial3D.new()
+	grip_mat.albedo_color = Color(0.18, 0.1, 0.06)
+	grip_mat.roughness = 0.88
+	grip.material_override = grip_mat
+	root.add_child(grip)
+	_view_model.add_child(root)
+	_sword_root = root
+	_sword_root.visible = false
+
+func _start_sword_swing() -> void:
+	if _sword_root == null:
+		return
+	_sword_swinging = true
+	var tw := create_tween()
+	tw.tween_property(_sword_root, "rotation", Vector3(deg_to_rad(16.0), deg_to_rad(-48.0), deg_to_rad(-36.0)), 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_sword_root, "position", Vector3(0.22, -0.02, -0.17), 0.09)
+	tw.tween_property(_sword_root, "rotation", _sword_rest_rot, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(_sword_root, "position", _sword_rest_pos, 0.16)
+	tw.finished.connect(func() -> void:
+		_sword_swinging = false
+	)

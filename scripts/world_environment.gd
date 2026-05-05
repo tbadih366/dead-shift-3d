@@ -2,16 +2,16 @@
 extends WorldEnvironment
 
 var _env: Environment
-var _ambient_energy := 0.29
-var _adj_brightness := 0.92
+var _ambient_energy := 0.44
+var _adj_brightness := 1.08
 var _adj_contrast := 1.0
-var _adj_saturation := 0.38
-var _fog_density := 0.0036
-var _fog_color := Color(0.006, 0.008, 0.014)
-var _fog_depth_begin := 1.0
-var _fog_depth_end := 26.0
-var _fog_aerial := 0.32
-var _ambient_color := Color(0.14, 0.18, 0.25)
+var _adj_saturation := 0.52
+var _fog_density := 0.0032
+var _fog_color := Color(0.02, 0.025, 0.04)
+var _fog_depth_begin := 0.8
+var _fog_depth_end := 30.0
+var _fog_aerial := 0.25
+var _ambient_color := Color(0.26, 0.32, 0.42)
 var _blackout_ambient_color := Color(0.08, 0.05, 0.06)
 
 func _enter_tree() -> void:
@@ -78,10 +78,10 @@ func set_blackout_mode(active: bool) -> void:
 		_set_env_prop("adjustment_brightness", 0.46)
 		_set_env_prop("adjustment_contrast", 1.45)
 		_set_env_prop("adjustment_saturation", 0.28)
-		_set_env_prop("fog_density", 0.0055)
+		_set_env_prop("fog_density", 0.0072)
 		_set_env_prop("fog_light_color", Color(0.002, 0.002, 0.006))
-		_set_env_prop("fog_depth_begin", 2.0)
-		_set_env_prop("fog_depth_end", 22.0)
+		_set_env_prop("fog_depth_begin", 1.0)
+		_set_env_prop("fog_depth_end", 14.0)
 	else:
 		_set_env_prop("ambient_light_energy", _ambient_energy)
 		_set_env_prop("ambient_light_color", _ambient_color)
