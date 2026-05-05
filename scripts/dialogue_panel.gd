@@ -97,17 +97,17 @@ func show_notice(text: String, duration := 2.1, effect := "tense") -> void:
 
 func fade_from_black(duration := 1.0) -> void:
 	_fade.visible = true
-	_fade.modulate = Color(1, 1, 1, 1)
+	_fade.modulate = Color(0, 0, 0, 1)
 	var tween := create_tween()
-	tween.tween_property(_fade, "modulate", Color(1, 1, 1, 0), duration)
+	tween.tween_property(_fade, "modulate", Color(0, 0, 0, 0), duration)
 	await tween.finished
 	_fade.visible = false
 
 func fade_to_black(duration := 1.0) -> void:
 	_fade.visible = true
-	_fade.modulate = Color(1, 1, 1, 0)
+	_fade.modulate = Color(0, 0, 0, 0)
 	var tween := create_tween()
-	tween.tween_property(_fade, "modulate", Color(1, 1, 1, 1), duration)
+	tween.tween_property(_fade, "modulate", Color(0, 0, 0, 1), duration)
 	await tween.finished
 
 func set_tape_profile(profile: String) -> void:
@@ -142,6 +142,15 @@ func set_tape_profile(profile: String) -> void:
 			_set_post_param(mat, "vignette_strength", 0.34)
 			_set_post_param(mat, "jitter_strength", 0.00024)
 			_set_post_param(mat, "blackout_mix", 0.0)
+		"panic":
+			# Final scares: claustrophobic VHS crush without fully hiding the action.
+			_set_post_param(mat, "scanline_strength", 0.11)
+			_set_post_param(mat, "noise_strength", 0.06)
+			_set_post_param(mat, "warp_strength", 0.00038)
+			_set_post_param(mat, "bleed_strength", 0.0012)
+			_set_post_param(mat, "vignette_strength", 0.58)
+			_set_post_param(mat, "jitter_strength", 0.00052)
+			_set_post_param(mat, "blackout_mix", 0.16)
 
 func glitch_burst(duration := 0.35) -> void:
 	set_tape_profile("spike")

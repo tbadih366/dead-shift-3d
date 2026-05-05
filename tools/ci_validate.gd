@@ -16,7 +16,11 @@ const _STORY_CONTRACT_SNIPPETS: Array[String] = [
 	"func _resolve_ending_run()",
 	"unlock_front_door()",
 	"open_front_door()",
+	"func _car_scene_cinematic()",
 	"func _ending_cinematic",
+	"show_escape_car_scene",
+	"show_car_jumpscare",
+	"set_lens_profile",
 	"Thank you for playing.",
 	"ENDING_RESOLVED",
 ]

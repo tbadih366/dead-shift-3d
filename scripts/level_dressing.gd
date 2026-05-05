@@ -27,6 +27,8 @@ var customer_spawn_a: Node3D
 var customer_spawn_b: Node3D
 var intro_outside_marker: Node3D
 var intro_inside_marker: Node3D
+var escape_car_camera_marker: Node3D
+var escape_car_look_marker: Node3D
 var ending_choice_counter: Node3D
 var ending_choice_stockroom: Node3D
 var ending_choice_exit: Node3D
@@ -59,6 +61,8 @@ var _tex_cache := {}
 var _model_cache := {}
 var _guide_time := 0.0
 var _window_stalker: Node3D
+var _escape_car_scene: Node3D
+var _escape_car_stalker: Node3D
 var _tree_card_tex: Texture2D
 var _burn_restock_done := false
 var _power_blackout := false
@@ -67,6 +71,7 @@ var _rain_particles: GPUParticles3D
 var _blackout_amb_tick := 0.0
 var _blackout_rng := RandomNumberGenerator.new()
 var _stalker_active := false
+var _escape_car_stalker_active := false
 var _stockroom_window_center := Vector3.ZERO
 var _breaker_panel_door: MeshInstance3D
 var _breaker_switches: Array[MeshInstance3D] = []
@@ -107,6 +112,7 @@ func _ready() -> void:
 	_build_markers()
 	_build_stockroom_clue_visuals()
 	_build_easter_egg_sword()
+	_build_escape_car_scene()
 	_build_guide_beacon()
 
 func _process(delta: float) -> void:
@@ -130,6 +136,9 @@ func _process(delta: float) -> void:
 	if _window_stalker != null and not _stalker_active and _window_stalker.visible:
 		_window_stalker.visible = false
 		_window_stalker.scale = Vector3.ONE
+	if _escape_car_stalker != null and not _escape_car_stalker_active and _escape_car_stalker.visible:
+		_escape_car_stalker.visible = false
+		_escape_car_stalker.scale = Vector3.ONE
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -1644,6 +1653,9 @@ func _build_markers() -> void:
 	customer_spawn_b = _mk_marker(Vector3(-2.75, 0.0, FRONT_Z - 0.45))
 	intro_outside_marker = _mk_marker(Vector3(-3.1, 0.0, 8.2))
 	intro_inside_marker = _mk_marker(Vector3(-2.85, 0.0, 4.8))
+	# A dedicated cutscene pocket outside the store avoids clipping the player into the real parked car meshes.
+	escape_car_camera_marker = _mk_marker(Vector3(-8.35, 0.0, FRONT_Z + 3.65))
+	escape_car_look_marker = _mk_marker(Vector3(-8.35, 0.0, FRONT_Z + 6.7))
 	ending_choice_counter = _mk_marker(Vector3(-0.5, 0.0, 5.3))
 	ending_choice_stockroom = _mk_marker(Vector3(2.5, 0.0, -4.8))
 	ending_choice_exit = _mk_marker(Vector3(-3.0, 0.0, FRONT_Z - 0.5))
@@ -2186,6 +2198,17 @@ func _add_visual_box(node_name: String, size: Vector3, pos: Vector3, material: M
 	add_child(mesh_inst)
 	return mesh_inst
 
+func _add_child_visual_box(parent: Node, node_name: String, size: Vector3, pos: Vector3, material: Material) -> MeshInstance3D:
+	var mesh_inst := MeshInstance3D.new()
+	mesh_inst.name = node_name
+	var bm := BoxMesh.new()
+	bm.size = size
+	mesh_inst.mesh = bm
+	mesh_inst.position = pos
+	mesh_inst.material_override = material
+	parent.add_child(mesh_inst)
+	return mesh_inst
+
 func _add_collision_box(node_name: String, size: Vector3, pos: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = node_name
@@ -2486,7 +2509,7 @@ func show_window_stalker(duration := 0.55) -> void:
 		var body := MeshInstance3D.new()
 		var body_mesh := CapsuleMesh.new()
 		body_mesh.radius = 0.18
-		body_mesh.mid_height = 0.62
+		body_mesh.height = 0.9
 		body.mesh = body_mesh
 		var body_mat := StandardMaterial3D.new()
 		body_mat.albedo_color = Color(0.08, 0.08, 0.1, 1.0)
@@ -2576,6 +2599,183 @@ func show_outside_watcher(duration := 1.0) -> void:
 	_window_stalker.visible = false
 	_window_stalker.scale = Vector3.ONE
 	_stalker_active = false
+
+func get_escape_car_camera_position() -> Vector3:
+	if escape_car_camera_marker != null:
+		return escape_car_camera_marker.global_position
+	return Vector3(-8.35, 0.0, FRONT_Z + 3.65)
+
+func get_escape_car_look_point() -> Vector3:
+	if escape_car_look_marker != null:
+		return escape_car_look_marker.global_position + Vector3(0.0, 1.58, 0.0)
+	return Vector3(-8.35, 1.58, FRONT_Z + 6.7)
+
+func show_escape_car_scene(active := true) -> void:
+	_build_escape_car_scene()
+	if _escape_car_scene != null:
+		_escape_car_scene.visible = active
+	if not active and _escape_car_stalker != null:
+		_escape_car_stalker.visible = false
+		_escape_car_stalker_active = false
+
+func set_escape_cinematic_mode(active: bool) -> void:
+	var we := _world_environment()
+	if we != null and we.has_method("set_escape_mode"):
+		we.set_escape_mode(active)
+	if _rain_particles == null:
+		return
+	_rain_particles.local_coords = false
+	if active:
+		_rain_particles.amount = 1600
+		_rain_particles.speed_scale = 1.35
+		var pm_active := _rain_particles.process_material as ParticleProcessMaterial
+		if pm_active != null:
+			pm_active.color = Color(0.62, 0.72, 0.86, 0.55)
+	else:
+		_rain_particles.amount = 720
+		_rain_particles.speed_scale = 1.0
+		var pm_idle := _rain_particles.process_material as ParticleProcessMaterial
+		if pm_idle != null:
+			pm_idle.color = Color(0.7, 0.78, 0.88, 0.35)
+
+func show_car_jumpscare(duration := 0.95) -> void:
+	_build_escape_car_scene()
+	if _escape_car_scene == null or _escape_car_stalker == null:
+		return
+	_escape_car_scene.visible = true
+	_escape_car_stalker_active = true
+	_escape_car_stalker.visible = true
+	_escape_car_stalker.position = Vector3(0.46, 1.06, 2.45)
+	_escape_car_stalker.scale = Vector3(0.72, 0.72, 0.72)
+	var face_light := _escape_car_stalker.get_node_or_null("FaceLight") as OmniLight3D
+	if face_light != null:
+		face_light.visible = true
+		face_light.light_energy = 7.5
+	var tw := create_tween()
+	tw.tween_property(_escape_car_stalker, "position", Vector3(0.0, 1.08, 1.18), duration * 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_escape_car_stalker, "scale", Vector3(1.48, 1.48, 1.48), duration * 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if face_light != null:
+		tw.parallel().tween_property(face_light, "light_energy", 10.5, duration * 0.18)
+	tw.tween_interval(duration * 0.12)
+	tw.tween_property(_escape_car_stalker, "position", Vector3(-0.95, 0.82, 2.75), duration * 0.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(_escape_car_stalker, "scale", Vector3(0.08, 0.08, 0.08), duration * 0.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if face_light != null:
+		tw.parallel().tween_property(face_light, "light_energy", 0.0, duration * 0.46)
+	await tw.finished
+	if face_light != null:
+		face_light.visible = false
+	_escape_car_stalker.visible = false
+	_escape_car_stalker.scale = Vector3.ONE
+	_escape_car_stalker_active = false
+
+func _build_escape_car_scene() -> void:
+	if _escape_car_scene != null:
+		return
+	var root := Node3D.new()
+	root.name = "EscapeCarEndingScene"
+	root.position = get_escape_car_camera_position()
+	root.visible = false
+	add_child(root)
+	_escape_car_scene = root
+
+	var dash_mat := _make_paint(Color(0.025, 0.029, 0.036))
+	var trim_mat := _make_paint(Color(0.075, 0.082, 0.096))
+	var rubber_mat := _make_paint(Color(0.008, 0.009, 0.012))
+	var glass_mat := _make_transparent_paint(Color(0.34, 0.47, 0.58, 0.24), true)
+	var rain_mat := _make_transparent_paint(Color(0.76, 0.86, 1.0, 0.38), true)
+	var glow_mat := _make_emissive_panel("ESCAPE", Color(0.68, 0.88, 1.0))
+	var red_glow_mat := _make_emissive_panel("BRAKE", Color(0.95, 0.08, 0.05))
+
+	_add_child_visual_box(root, "EscapeDashboard", Vector3(2.55, 0.22, 0.62), Vector3(0.0, 1.08, 0.72), dash_mat)
+	_add_child_visual_box(root, "EscapeDashLip", Vector3(2.7, 0.08, 0.16), Vector3(0.0, 1.22, 1.02), trim_mat)
+	_add_child_visual_box(root, "EscapeHoodWet", Vector3(2.85, 0.08, 1.55), Vector3(0.0, 0.88, 2.08), _make_paint(Color(0.025, 0.035, 0.045)))
+	_add_child_visual_box(root, "EscapeWindshieldGlass", Vector3(2.5, 1.18, 0.025), Vector3(0.0, 1.68, 1.34), glass_mat)
+	_add_child_visual_box(root, "EscapeWindshieldTopFrame", Vector3(2.66, 0.08, 0.08), Vector3(0.0, 2.31, 1.32), rubber_mat)
+	_add_child_visual_box(root, "EscapeWindshieldBottomFrame", Vector3(2.66, 0.08, 0.08), Vector3(0.0, 1.05, 1.33), rubber_mat)
+	_add_child_visual_box(root, "EscapeWindshieldLeftPillar", Vector3(0.08, 1.28, 0.09), Vector3(-1.32, 1.68, 1.33), rubber_mat)
+	_add_child_visual_box(root, "EscapeWindshieldRightPillar", Vector3(0.08, 1.28, 0.09), Vector3(1.32, 1.68, 1.33), rubber_mat)
+	_add_child_visual_box(root, "EscapeRearviewMirror", Vector3(0.48, 0.1, 0.05), Vector3(0.0, 2.04, 1.06), trim_mat)
+	_add_child_visual_box(root, "EscapeMirrorStem", Vector3(0.04, 0.24, 0.035), Vector3(0.0, 1.91, 1.07), rubber_mat)
+	_add_child_visual_box(root, "EscapeCenterConsole", Vector3(0.38, 0.2, 0.65), Vector3(0.0, 0.92, 0.32), trim_mat)
+	_add_child_visual_box(root, "EscapeRadioGlow", Vector3(0.34, 0.035, 0.12), Vector3(0.0, 1.04, 0.61), glow_mat)
+	_add_child_visual_box(root, "EscapeOutsideTailLightA", Vector3(0.22, 0.08, 0.08), Vector3(-0.82, 1.18, 3.05), red_glow_mat)
+	_add_child_visual_box(root, "EscapeOutsideTailLightB", Vector3(0.22, 0.08, 0.08), Vector3(0.82, 1.16, 3.0), red_glow_mat)
+	_add_child_visual_box(root, "EscapeRoadCenterLine", Vector3(0.08, 0.012, 1.75), Vector3(0.0, 0.03, 3.25), _make_paint(Color(0.85, 0.78, 0.3)))
+	for i in range(13):
+		var x := -1.08 + float(i) * 0.18
+		var y := 1.17 + float((i * 37) % 9) * 0.105
+		var z := 1.315 + float(i % 3) * 0.006
+		var streak := _add_child_visual_box(root, "EscapeRainStreak%d" % i, Vector3(0.012, 0.34, 0.01), Vector3(x, y, z), rain_mat)
+		streak.rotation_degrees.z = -13.0 + float((i * 11) % 9)
+
+	var wheel := MeshInstance3D.new()
+	wheel.name = "EscapeSteeringWheel"
+	var wheel_mesh := CylinderMesh.new()
+	wheel_mesh.top_radius = 0.28
+	wheel_mesh.bottom_radius = 0.28
+	wheel_mesh.height = 0.045
+	wheel_mesh.radial_segments = 32
+	wheel.mesh = wheel_mesh
+	wheel.position = Vector3(-0.42, 1.12, 0.42)
+	wheel.rotation_degrees.x = 90.0
+	wheel.material_override = rubber_mat
+	root.add_child(wheel)
+	_add_child_visual_box(root, "EscapeSteeringSpokeA", Vector3(0.48, 0.035, 0.035), Vector3(-0.42, 1.12, 0.405), trim_mat)
+	_add_child_visual_box(root, "EscapeSteeringSpokeB", Vector3(0.035, 0.4, 0.035), Vector3(-0.42, 1.12, 0.405), trim_mat)
+
+	_escape_car_stalker = Node3D.new()
+	_escape_car_stalker.name = "EscapeCarStalker"
+	_escape_car_stalker.visible = false
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = Color(0.015, 0.014, 0.018)
+	body_mat.roughness = 0.95
+	body_mat.emission_enabled = true
+	body_mat.emission = Color(0.05, 0.07, 0.09)
+	body_mat.emission_energy_multiplier = 0.42
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	var body_mesh := CapsuleMesh.new()
+	body_mesh.radius = 0.22
+	body_mesh.height = 1.12
+	body.mesh = body_mesh
+	body.position = Vector3(0.0, -0.04, 0.0)
+	body.material_override = body_mat
+	_escape_car_stalker.add_child(body)
+	var head := MeshInstance3D.new()
+	head.name = "Head"
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.18
+	head_mesh.height = 0.36
+	head.mesh = head_mesh
+	head.position = Vector3(0.0, 0.55, -0.03)
+	head.material_override = body_mat
+	_escape_car_stalker.add_child(head)
+	for eye_x in [-0.055, 0.055]:
+		var eye := MeshInstance3D.new()
+		eye.name = "Eye"
+		var eye_mesh := SphereMesh.new()
+		eye_mesh.radius = 0.022
+		eye_mesh.height = 0.044
+		eye.mesh = eye_mesh
+		eye.position = Vector3(eye_x, 0.57, -0.2)
+		var eye_mat := StandardMaterial3D.new()
+		eye_mat.albedo_color = Color(1.0, 0.08, 0.06)
+		eye_mat.emission_enabled = true
+		eye_mat.emission = Color(1.0, 0.02, 0.02)
+		eye_mat.emission_energy_multiplier = 4.0
+		eye.material_override = eye_mat
+		_escape_car_stalker.add_child(eye)
+	for hand_x in [-0.32, 0.32]:
+		_add_child_visual_box(_escape_car_stalker, "WindshieldHand", Vector3(0.18, 0.26, 0.035), Vector3(hand_x, 0.18, -0.24), body_mat)
+	var face_light := OmniLight3D.new()
+	face_light.name = "FaceLight"
+	face_light.position = Vector3(0.0, 0.46, -0.34)
+	face_light.light_color = Color(1.0, 0.08, 0.04)
+	face_light.omni_range = 2.6
+	face_light.light_energy = 0.0
+	face_light.visible = false
+	_escape_car_stalker.add_child(face_light)
+	root.add_child(_escape_car_stalker)
 
 func _build_easter_egg(pos: Vector3) -> void:
 	var figure := MeshInstance3D.new()
@@ -2698,6 +2898,19 @@ func _make_paint(color: Color) -> StandardMaterial3D:
 	mat.albedo_color = color
 	mat.roughness = 0.95
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	return mat
+
+func _make_transparent_paint(color: Color, unshaded := false) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = color
+	mat.roughness = 0.32
+	mat.metallic = 0.0
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	if unshaded:
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return mat
 
 func _make_door_mat() -> StandardMaterial3D:

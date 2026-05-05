@@ -1154,6 +1154,7 @@ func _resolve_ending_run() -> void:
 	await get_tree().create_timer(0.25).timeout
 	await _dialogue.fade_from_black(0.45)
 	await _dialogue.show_notice("Rain. Streetlight. You made it outside.", 1.1, "memory")
+	await _car_scene_cinematic()
 	await _ending_cinematic("ENDING: RUN",
 		"Rook and Nora break out before the store closes in.\nFor once, survival means leaving.",
 		"ENDING — RUN")
@@ -1326,13 +1327,24 @@ func _ending_cinematic(title: String, summary: String, status_text: String) -> v
 	_dialogue.set_tape_profile("spike")
 
 	# Final scare beat before the end card
-	await _scare_jolt(0.2)
-	await _dialogue.glitch_burst(0.55)
-	_dialogue.play_glass_shatter()
-	await _level.show_outside_watcher(0.95)
-	await _dialogue.show_notice("The lights dip again. A face is inches from the glass.", 0.8, "corrupt")
-	await _scare_jolt(0.3)
-	await _dialogue.show_notice("A silhouette watches from the glass. Then it's gone.", 1.25, "corrupt")
+	var run_ending := status_text == "ENDING — RUN"
+	if run_ending:
+		_dialogue.set_tape_profile("panic")
+		await _scare_jolt(0.2)
+		_dialogue.play_break_in_hit()
+		await _level.show_car_jumpscare(0.95)
+		await _dialogue.glitch_burst(0.5)
+		await _dialogue.show_notice("The windshield blooms with a wet handprint.", 0.85, "corrupt")
+		await _scare_jolt(0.28)
+		await _dialogue.show_notice("Nora screams. The road keeps moving.", 1.15, "corrupt")
+	else:
+		await _scare_jolt(0.2)
+		await _dialogue.glitch_burst(0.55)
+		_dialogue.play_glass_shatter()
+		await _level.show_outside_watcher(0.95)
+		await _dialogue.show_notice("The lights dip again. A face is inches from the glass.", 0.8, "corrupt")
+		await _scare_jolt(0.3)
+		await _dialogue.show_notice("A silhouette watches from the glass. Then it's gone.", 1.25, "corrupt")
 
 	# Slow fade to black
 	_dialogue.set_tape_profile("intro")
@@ -1384,6 +1396,10 @@ func _ending_cinematic(title: String, summary: String, status_text: String) -> v
 	_dialogue.set_status("Press ESC to quit  •  Thanks for playing Dead Shift")
 	_dialogue.set_force_auto_advance(false)
 	_stage = Stage.ENDING_RESOLVED
+	if _player.has_method("restore_lens_profile"):
+		_player.restore_lens_profile()
+	if _level.has_method("set_escape_cinematic_mode"):
+		_level.set_escape_cinematic_mode(false)
 	_player.set_can_look(true)
 	_player.set_can_move(true)
 	await _dialogue.fade_from_black(1.5)
@@ -1420,31 +1436,51 @@ func _on_sword_swung(origin: Vector3, direction: Vector3) -> void:
 func _car_scene_cinematic() -> void:
 	_player.set_can_move(false)
 	_player.set_can_look(false)
-	# Shortened so the RUN ending stays fast and impactful.
-	await _dialogue.fade_to_black(0.45)
+	await _dialogue.fade_to_black(0.5)
+	if _level.has_method("show_escape_car_scene"):
+		_level.show_escape_car_scene(true)
+	if _level.has_method("set_escape_cinematic_mode"):
+		_level.set_escape_cinematic_mode(true)
+	if _player.has_method("set_lens_profile"):
+		_player.set_lens_profile(54.0, 14.0)
+	if _level.has_method("get_escape_car_camera_position"):
+		_player.global_position = _level.get_escape_car_camera_position()
+	if _level.has_method("get_escape_car_look_point"):
+		_face_target(_level.get_escape_car_look_point(), deg_to_rad(1.0), 1.0)
+	_dialogue.set_tape_profile("panic")
 	await get_tree().create_timer(0.25).timeout
-	await _dialogue.show_notice("Streetlights smear across the windshield.", 1.25, "memory")
-	await _dialogue.show_notice("Engine hum. Rain on metal.", 1.15, "memory")
-	# Gentle camera sway to simulate riding in a car
+	await _dialogue.fade_from_black(0.7)
+	await _dialogue.show_notice("You come to in the passenger seat.", 1.0, "memory")
+	await _dialogue.show_notice("The store is a smear behind wet glass.", 1.15, "memory")
+	await _dialogue.present_sequence([
+		_line("NORA", "Rook, keep your eyes open. Please.", "tense", "customer", 0.78),
+		_line("ROOK", "I'm here. Drive.", "normal", "rook", 0.58),
+	], false)
+	await _dialogue.show_notice("The road narrows to headlights, rain, and tape static.", 1.15, "corrupt")
+	# Claustrophobic camera sway: the car feels moving, but the player stays anchored in the seat.
 	var sway_elapsed := 0.0
-	var sway_dur := 1.6
-	await _dialogue.fade_from_black(0.6)
+	var sway_dur := 1.8
+	var yaw_base: float = _player.rotation.y
 	while sway_elapsed < sway_dur:
 		var t := clampf(sway_elapsed / sway_dur, 0.0, 1.0)
-		var roll := sin(t * TAU * 1.8) * 1.0
-		var pitch := 2.5 + sin(t * PI * 2.0) * 1.5
-		_player.set_cutscene_look(0.0, deg_to_rad(pitch), deg_to_rad(roll))
+		var roll := sin(t * TAU * 2.2) * 1.35
+		var pitch := 1.0 + sin(t * PI * 2.0) * 1.1
+		var yaw := yaw_base + deg_to_rad(sin(t * TAU * 1.4) * 0.8)
+		_player.set_cutscene_look(yaw, deg_to_rad(pitch), deg_to_rad(roll))
 		sway_elapsed += get_process_delta_time()
 		await get_tree().process_frame
 	_player.set_camera_roll(0.0)
-	await _dialogue.present_sequence([
-		_line("NORA", "You awake?", "memory", "customer", 0.55),
-		_line("ROOK", "Barely.", "normal", "rook", 0.45),
-	], false)
-	await _dialogue.show_notice("Hospital lights burn through rain.", 1.0, "memory")
-	await _dialogue.fade_to_black(0.35)
-	await get_tree().create_timer(0.18).timeout
-	await _dialogue.fade_from_black(0.35)
+	_dialogue.play_footsteps()
+	await _dialogue.show_notice("Something runs beside the car without footsteps.", 0.95, "corrupt")
+	_dialogue.play_break_in_hit()
+	await _level.show_car_jumpscare(0.78)
+	await _dialogue.glitch_burst(0.42)
+	await _scare_jolt(0.22)
+	await _dialogue.show_notice("Nora swerves. The thing peels off into the rain.", 1.05, "corrupt")
+	await _dialogue.show_notice("Hospital lights burn through the storm.", 1.0, "memory")
+	await _dialogue.fade_to_black(0.45)
+	await get_tree().create_timer(0.2).timeout
+	await _dialogue.fade_from_black(0.45)
 
 func _line(speaker: String, text: String, effect := "normal", bleep := "rook", hold := 0.82, speed := 0.0) -> Dictionary:
 	var line := {

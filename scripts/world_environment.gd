@@ -93,3 +93,20 @@ func set_blackout_mode(active: bool) -> void:
 		_set_env_prop("fog_depth_begin", _fog_depth_begin)
 		_set_env_prop("fog_depth_end", _fog_depth_end)
 		_set_env_prop("fog_aerial_perspective", _fog_aerial)
+
+func set_escape_mode(active: bool) -> void:
+	if _env == null:
+		return
+	if active:
+		_set_env_prop("ambient_light_energy", 0.14)
+		_set_env_prop("ambient_light_color", Color(0.12, 0.16, 0.22))
+		_set_env_prop("adjustment_brightness", 0.68)
+		_set_env_prop("adjustment_contrast", 1.34)
+		_set_env_prop("adjustment_saturation", 0.36)
+		_set_env_prop("fog_density", 0.0105)
+		_set_env_prop("fog_light_color", Color(0.01, 0.018, 0.03))
+		_set_env_prop("fog_depth_begin", 0.45)
+		_set_env_prop("fog_depth_end", 11.0)
+		_set_env_prop("fog_aerial_perspective", 0.62)
+	else:
+		set_blackout_mode(false)

@@ -10,6 +10,8 @@ const REQUIRED_LEVEL_MEMBERS := [
 	"counter_marker",
 	"customer_target",
 	"intro_inside_marker",
+	"escape_car_camera_marker",
+	"escape_car_look_marker",
 	"ending_choice_exit",
 	"stock_clue_marker_a",
 	"stock_clue_marker_b",
@@ -32,6 +34,12 @@ func _init() -> void:
 	get_root().add_child(level)
 	await process_frame
 	await process_frame
+	if level.has_method("show_escape_car_scene"):
+		level.show_escape_car_scene(true)
+	if level.has_method("show_car_jumpscare"):
+		await level.show_car_jumpscare(0.05)
+	if level.has_method("show_escape_car_scene"):
+		level.show_escape_car_scene(false)
 
 	var fail := false
 	for key in REQUIRED_LEVEL_MEMBERS:

@@ -37,6 +37,8 @@ var _sword_swinging := false
 var _sword_root: Node3D
 var _sword_rest_pos := Vector3(0.16, -0.12, -0.22)
 var _sword_rest_rot := Vector3(deg_to_rad(-16.0), deg_to_rad(26.0), deg_to_rad(8.0))
+var _camera_default_fov := 75.0
+var _camera_default_far := 62.0
 const IMPORTED_HANDS_CANDIDATES := [
 	"res://assets/models/characters/rook_hands.glb",
 	"res://assets/models/characters/rook_hands.gltf",
@@ -59,6 +61,8 @@ func _ready() -> void:
 	print("gravity_check: player=", GRAVITY, " npc=16.0")
 	# Clamp draw distance so far geometry fades out into fog faster.
 	_camera.far = 62.0
+	_camera_default_fov = _camera.fov
+	_camera_default_far = _camera.far
 	_using_imported_hands = _try_use_imported_hands()
 	if not _using_imported_hands:
 		_setup_bite_mark_material()
@@ -127,6 +131,14 @@ func get_view_camera() -> Camera3D:
 
 func get_current_pitch() -> float:
 	return _look_pitch
+
+func set_lens_profile(fov: float, far_distance: float) -> void:
+	_camera.fov = fov
+	_camera.far = far_distance
+
+func restore_lens_profile() -> void:
+	_camera.fov = _camera_default_fov
+	_camera.far = _camera_default_far
 
 func has_sword() -> bool:
 	return _has_sword
